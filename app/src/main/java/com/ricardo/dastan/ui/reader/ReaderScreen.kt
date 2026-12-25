@@ -141,30 +141,48 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             else scroll.scrollTo(target)
         }
     }
-    // 系统级开关：常亮/沉浸/状态栏/导航栏/锁竖屏，离开恢复
+    // 系统级开关：常亮/导航栏/锁竖屏，离开恢复。
+    // 状态栏写死：打开书就不显示，不受设置开关影响；只有用户从顶部边缘拉下时
+    // 系统才临时显示（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE），松手自动再隐藏。
+    // 这与点击呼出底部栏、滑动藏底部栏互不干扰：底部栏只由 barsVisible 控制，
+    // 这里从不因 barsVisible 变化去显示状态栏；顶部边缘滑动位移大，也不会被
+    // 正文单击观察器误判为点击（超过 touchSlop）。
     val activity = context as? Activity
-    DisposableEffect(settings.keepScreenOn, settings.immersive, settings.showStatusBar,
+    fun hideReaderStatusBar() {
+        val window = activity?.window ?: return
+        val controller = WindowInsetsControllerCompat(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.statusBars())
+    }
+    DisposableEffect(settings.keepScreenOn, settings.immersive,
         settings.showNavBar, settings.lockPortrait) {
         val window = activity?.window
         if (settings.keepScreenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (settings.lockPortrait) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if (window != null) {
+            // 内容铺到状态栏区域下，状态栏临时拉下时是覆盖显示，书页不跳动
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            hideReaderStatusBar()
             val controller = WindowInsetsControllerCompat(window, window.decorView)
-            controller.systemBarsBehavior =
-                WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            val hideStatus = settings.immersive || !settings.showStatusBar
             val hideNav = settings.immersive || !settings.showNavBar
-            if (hideStatus) controller.hide(WindowInsetsCompat.Type.statusBars())
-            else controller.show(WindowInsetsCompat.Type.statusBars())
             if (hideNav) controller.hide(WindowInsetsCompat.Type.navigationBars())
             else controller.show(WindowInsetsCompat.Type.navigationBars())
         }
         onDispose {
             window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            if (window != null) WindowInsetsControllerCompat(window, window.decorView)
-                .show(WindowInsetsCompat.Type.systemBars())
+            if (window != null) {
+                WindowCompat.setDecorFitsSystemWindows(window, true)
+                val controller = WindowInsetsControllerCompat(window, window.decorView)
+                controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+                controller.show(WindowInsetsCompat.Type.systemBars())
+            }
         }
+    }
+    // 详情/更多弹窗关闭后重新隐藏状态栏（弹窗窗口可能把它带出来）
+    LaunchedEffect(showDetail, showMore) {
+        if (!showDetail && !showMore) hideReaderStatusBar()
     }
     // 音量键翻页
     DisposableEffect(settings.volumeKeyPage) {
@@ -230,9 +248,11 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 }
             } else {
                 val ch = chs[chapterIndex.coerceIn(0, chs.lastIndex)]
+                // 书页顶部标题下移：状态栏隐藏后留足呼吸空间，
+                // 用户拉下状态栏临时显示时也不会压住标题
                 Text(ZhConvert.convert(ch.title, settings.zhMode), color = fg, fontWeight = FontWeight.Bold, fontSize = 20.sp,
                     modifier = Modifier.fillMaxWidth().clickable { barsVisible = !barsVisible }
-                        .padding(horizontal = 26.dp, vertical = 8.dp))
+                        .padding(start = 26.dp, end = 26.dp, top = 34.dp, bottom = 8.dp))
                 val displayText = remember(ch.text, settings.paragraphSpacing, settings.zhMode) {
                     val converted = ZhConvert.convert(ch.text, settings.zhMode)
                     val extra = "\n".repeat(settings.paragraphSpacing.toInt().coerceIn(0, 3))
@@ -481,7 +501,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     if (settings.bgImagePath.isNotBlank())
                         OutlinedButton(onClick = { onSettings(settings.copy(bgImagePath = "")) }) { Text("清除背景") }
                 }
-                MoreToggle("显示状态栏", settings.showStatusBar) { onSettings(settings.copy(showStatusBar = it)) }
+                // 状态栏写死隐藏（顶部拉下临时显示），不再提供开关
                 MoreToggle("显示导航栏", settings.showNavBar) { onSettings(settings.copy(showNavBar = it)) }
                 MoreToggle("锁定竖屏", settings.lockPortrait) { onSettings(settings.copy(lockPortrait = it)) }
             }
