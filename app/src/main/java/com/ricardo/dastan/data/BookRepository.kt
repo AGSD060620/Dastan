@@ -25,7 +25,7 @@ data class ReaderSettings(
     val fullscreenNext: Boolean = false, val bgMask: Float = 0.35f,
     val bgFollow: Boolean = false, val bgImagePath: String = "",
     val showStatusBar: Boolean = true, val showNavBar: Boolean = true,
-    val lockPortrait: Boolean = false,
+    val lockPortrait: Boolean = false, val zhMode: String = "原文",
 )
 class JsonBookRepository(context: Context) : BookRepository {
     val dir: File = context.filesDir
@@ -95,7 +95,7 @@ class JsonBookRepository(context: Context) : BookRepository {
         o.optBoolean("fullscreenNext",false), o.optDouble("bgMask",0.35).toFloat(),
         o.optBoolean("bgFollow",false), o.optString("bgImagePath"),
         o.optBoolean("showStatusBar",true), o.optBoolean("showNavBar",true),
-        o.optBoolean("lockPortrait",false))
+        o.optBoolean("lockPortrait",false), o.optString("zhMode","原文"))
     private fun settingsToJson(s: ReaderSettings) = JSONObject()
         .put("fontSizeSp",s.fontSizeSp.toDouble()).put("theme",s.theme).put("lineHeight",s.lineHeight.toDouble())
         .put("nickname",s.nickname).put("avatarPath",s.avatarPath)
@@ -109,7 +109,7 @@ class JsonBookRepository(context: Context) : BookRepository {
         .put("fullscreenNext",s.fullscreenNext).put("bgMask",s.bgMask.toDouble())
         .put("bgFollow",s.bgFollow).put("bgImagePath",s.bgImagePath)
         .put("showStatusBar",s.showStatusBar).put("showNavBar",s.showNavBar)
-        .put("lockPortrait",s.lockPortrait)
+        .put("lockPortrait",s.lockPortrait).put("zhMode",s.zhMode)
     private fun booksToJson(books: List<Book>): JSONArray {
         val a = JSONArray()
         books.forEach { b -> a.put(JSONObject().put("id",b.id).put("title",b.title).put("author",b.author)

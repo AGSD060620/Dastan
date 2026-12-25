@@ -96,10 +96,6 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     var showDetail by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
     var barsVisible by remember { mutableStateOf(true) }
-    // 滑动阅读时隐藏上下栏，停下点击页面呼出
-    LaunchedEffect(scroll.isScrollInProgress) {
-        if (scroll.isScrollInProgress) barsVisible = false
-    }
     BackHandler(enabled = showToc || showDetail || showMore) {
         showToc = false; showDetail = false; showMore = false
     }
@@ -107,6 +103,10 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     var sessionSeconds by remember(book.id) { mutableLongStateOf(0L) }
     var clock by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
+    // 滑动阅读时隐藏上下栏，停下点击页面呼出
+    LaunchedEffect(scroll.isScrollInProgress) {
+        if (scroll.isScrollInProgress) barsVisible = false
+    }
     LaunchedEffect(book.id) {
         chapters = withContext(Dispatchers.IO) { BookParser.parse(context, book) }
         chapterIndex = chapterIndex.coerceIn(0, (chapters!!.size - 1).coerceAtLeast(0))
@@ -244,11 +244,12 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 }
             } else {
                 val ch = chs[chapterIndex.coerceIn(0, chs.lastIndex)]
-                Text(ch.title, color = fg, fontWeight = FontWeight.Bold, fontSize = 20.sp,
+                Text(ZhConvert.convert(ch.title, settings.zhMode), color = fg, fontWeight = FontWeight.Bold, fontSize = 20.sp,
                     modifier = Modifier.padding(horizontal = 26.dp, vertical = 8.dp))
-                val displayText = remember(ch.text, settings.paragraphSpacing) {
+                val displayText = remember(ch.text, settings.paragraphSpacing, settings.zhMode) {
+                    val converted = ZhConvert.convert(ch.text, settings.zhMode)
                     val extra = "\n".repeat(settings.paragraphSpacing.toInt().coerceIn(0, 3))
-                    if (extra.isEmpty()) ch.text else ch.text.replace("\n\n", "\n\n$extra")
+                    if (extra.isEmpty()) converted else converted.replace("\n\n", "\n\n$extra")
                 }
                 Box(Modifier.weight(1f).nestedScroll(pullConnection)
                     .pointerInput(settings.pageMode, settings.fullscreenNext) {
@@ -407,6 +408,12 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("纸色","护眼","夜间").forEach { t ->
                         FilterChip(settings.theme == t, { onSettings(settings.copy(theme = t)) }, label = { Text(t) })
+                    }
+                }
+                Text("繁简转换", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("原文","简体","繁体").forEach { m ->
+                        FilterChip(settings.zhMode == m, { onSettings(settings.copy(zhMode = m)) }, label = { Text(m) })
                     }
                 }
                 Text("字体", fontWeight = FontWeight.SemiBold)
