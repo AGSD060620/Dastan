@@ -1,89 +1,106 @@
 package com.ricardo.dastan.ui.components
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.PI
-import kotlin.math.sin
+import kotlin.math.*
 
+/**
+ * 目录转盘（依布拉音 2026-12-26）：缩小半圆从左侧弹出，章节沿半圆弧排列，
+ * 上下拖动转动转盘选章，点击章节跳转，当前章淡紫高亮。
+ */
 data class FanChapter(val title: String, val selected: Boolean = false)
-
-/** 右侧向外鼓起的扇形面板（依布拉音提供，包名适配 com.ricardo.dastan）。 */
-class FanPanelShape : Shape {
-    override fun createOutline(size: androidx.compose.ui.geometry.Size,
-                               layoutDirection: LayoutDirection, density: Density): Outline {
-        val path = Path().apply {
-            moveTo(0f, 0f)
-            lineTo(size.width * 0.87f, 0f)
-            cubicTo(size.width * 0.96f, size.height * 0.25f,
-                    size.width * 1.02f, size.height * 0.72f,
-                    size.width * 0.87f, size.height)
-            lineTo(0f, size.height)
-            close()
-        }
-        return Outline.Generic(path)
-    }
-}
 
 @Composable
 fun FanChapterDrawer(bookTitle: String, chapters: List<FanChapter>,
                      onChapterClick: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val listState = rememberLazyListState()
-    val selectedIndex = chapters.indexOfFirst { it.selected }
-    LaunchedEffect(selectedIndex) {
-        if (selectedIndex > 2) listState.scrollToItem(selectedIndex - 2)
-    }
-    BoxWithConstraints(modifier.fillMaxHeight().fillMaxWidth(0.78f)
-        .clip(FanPanelShape()).background(Color(0xFF211D1B))) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-            .padding(start = 24.dp, end = 48.dp, top = 42.dp, bottom = 28.dp)) {
-            // 深底上标题用浅色（原代码黑字不可读，已修正）
-            Text("目录", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE9E2D9),
-                modifier = Modifier.padding(bottom = 4.dp))
-            Text(bookTitle, fontSize = 16.sp, color = Color(0xFFD7D0CB),
-                modifier = Modifier.padding(bottom = 30.dp))
-            LazyColumn(state = listState, verticalArrangement = Arrangement.spacedBy(19.dp),
-                contentPadding = PaddingValues(bottom = 30.dp)) {
-                itemsIndexed(chapters) { index, chapter ->
-                    val progress = if (chapters.size <= 1) 0.5f
-                        else index.toFloat() / (chapters.size - 1)
-                    val rotation = (progress - 0.5f) * 16f
-                    val horizontalShift = (sin(progress * PI).toFloat() * 20f).dp
-                    Row(Modifier.offset(x = horizontalShift)
-                        .graphicsLayer { rotationZ = rotation; transformOrigin = TransformOrigin(0f, 0.5f) }
-                        .clickable { onChapterClick(index) }.padding(vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Text(if (chapter.selected) "●" else "○",
-                            color = if (chapter.selected) Color(0xFFD8B9E8) else Color(0xFFD8D0C8),
-                            fontSize = 15.sp)
-                        Spacer(Modifier.width(13.dp))
-                        Text(chapter.title,
-                            fontWeight = if (chapter.selected) FontWeight.Bold else FontWeight.Normal,
-                            color = if (chapter.selected) Color(0xFFD8B9E8) else Color(0xFFE9E2D9),
-                            fontSize = 20.sp, lineHeight = 28.sp)
-                    }
+    val selectedIndex = chapters.indexOfFirst { it.selected }.coerceAtLeast(0)
+    var center by remember(selectedIndex, chapters.size) { mutableFloatStateOf(selectedIndex.toFloat()) }
+    val density = LocalDensity.current
+    val wheelW = 300.dp
+    val wheelH = 540.dp
+
+    Box(modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
+        Box(Modifier.width(wheelW).height(wheelH)
+            .pointerInput(chapters.size) {
+                detectDragGestures(
+                    onDragEnd = { center = center.roundToInt().coerceIn(0, max(0, chapters.lastIndex)).toFloat() },
+                    onDragCancel = { center = center.roundToInt().coerceIn(0, max(0, chapters.lastIndex)).toFloat() }
+                ) { change, drag ->
+                    change.consume()
+                    // 上下拖动转动转盘
+                    center = (center - drag.y / 46f).coerceIn(0f, max(0, chapters.lastIndex).toFloat())
+                }
+            }) {
+            // 半圆盘面：圆心在左边缘中点，向右鼓出
+            Canvas(Modifier.fillMaxSize()) {
+                val r = size.height / 2f
+                val c = Offset(0f, size.height / 2f)
+                drawCircle(Color(0xFF211D1B), radius = r, center = c)
+                drawCircle(Color(0xFF3A332E), radius = r, center = c, style = Stroke(2f))
+                drawCircle(Color(0xFF2B2521), radius = r * 0.72f, center = c, style = Stroke(1.5f))
+                drawCircle(Color(0xFFD8B9E8), radius = 5f, center = Offset(r * 0.72f, c.y))
+            }
+            // 标题（不旋转）
+            Column(Modifier.padding(start = 20.dp, top = 54.dp)) {
+                Text("目录", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE9E2D9))
+                Text(bookTitle, fontSize = 13.sp, color = Color(0xFFD7D0CB), maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.width(150.dp))
+            }
+            // 章节沿半圆弧排列
+            val stepDeg = 13.5f
+            chapters.forEachIndexed { index, chapter ->
+                val delta = index - center
+                if (abs(delta) > 6.5f) return@forEachIndexed
+                val angleRad = Math.toRadians((delta * stepDeg).toDouble())
+                val radiusDp = 196f
+                val xDp = (radiusDp * cos(angleRad)).toFloat()
+                val yDp = (270f + radiusDp * sin(angleRad)).toFloat()
+                val isCenter = abs(delta) < 0.5f
+                val alpha = (1f - abs(delta) / 7.5f).coerceIn(0.25f, 1f)
+                Row(
+                    Modifier
+                        .offset { IntOffset(with(density) { (xDp - 118f).dp.roundToPx() },
+                                            with(density) { (yDp - 16f).dp.roundToPx() }) }
+                        .width(190.dp)
+                        .graphicsLayer { rotationZ = delta * stepDeg; this.alpha = alpha }
+                        .clip(CircleShape)
+                        .background(if (isCenter) Color(0xFF332A38) else Color.Transparent)
+                        .clickable { onChapterClick(index) }
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(if (chapter.selected) "●" else "○",
+                        color = if (chapter.selected) Color(0xFFD8B9E8) else Color(0xFFD8D0C8),
+                        fontSize = 12.sp)
+                    Spacer(Modifier.width(8.dp))
+                    Text(chapter.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = if (chapter.selected || isCenter) FontWeight.Bold else FontWeight.Normal,
+                        color = if (chapter.selected) Color(0xFFD8B9E8) else Color(0xFFE9E2D9),
+                        fontSize = if (isCenter) 17.sp else 15.sp)
                 }
             }
+            Text("上下拖动转盘 · 点章跳转", fontSize = 11.sp, color = Color(0xFF9A9188),
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 46.dp))
         }
     }
 }
