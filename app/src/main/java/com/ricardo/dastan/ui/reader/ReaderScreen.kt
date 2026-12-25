@@ -46,6 +46,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
@@ -360,14 +361,32 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 Text("目录", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(book.title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
+                // 章节项沿扇形弧线散开：以当前章为扇心，离当前章越远角度越大、
+                // 沿弧线向右推出，文字本身随角度倾斜，不是直列表套弧形背景。
                 LazyColumn {
                     itemsIndexed(chapters!!) { i, c ->
-                        Text(c.title, Modifier.fillMaxWidth().clickable {
-                            save(); chapterIndex = i; pendingScroll = 0; showToc = false
-                        }.padding(vertical = 10.dp), maxLines = 1,
-                            fontWeight = if (i == chapterIndex) FontWeight.Bold else FontWeight.Normal,
-                            color = if (i == chapterIndex) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface)
+                        val rel = (i - chapterIndex).coerceIn(-7, 7)
+                        val angle = rel * 2.4f
+                        val arcX = (kotlin.math.abs(rel) * kotlin.math.abs(rel) * 1.6f).dp
+                        Row(Modifier.fillMaxWidth()
+                            .offset(x = arcX)
+                            .graphicsLayer {
+                                rotationZ = angle
+                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
+                            }
+                            .clickable {
+                                save(); chapterIndex = i; pendingScroll = 0; showToc = false
+                            }.padding(vertical = 10.dp),
+                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                            Text(if (i == chapterIndex) "●" else "○", fontSize = 9.sp,
+                                color = if (i == chapterIndex) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurfaceVariant)
+                            Spacer(Modifier.width(8.dp))
+                            Text(c.title, maxLines = 1,
+                                fontWeight = if (i == chapterIndex) FontWeight.Bold else FontWeight.Normal,
+                                color = if (i == chapterIndex) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface)
+                        }
                     }
                 }
             }
