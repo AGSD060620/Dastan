@@ -341,54 +341,17 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 }
             }
         }
-        // 目录：左侧扇形弧度弹出
+        // 目录：依布拉音扇形抽屉（FanChapterDrawer）
         val tocProgress by animateFloatAsState(if (showToc) 1f else 0f, tween(280), label = "toc")
         if (tocProgress > 0f && chapters != null) {
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f * tocProgress))
                 .clickable { showToc = false })
-            val fanShape = GenericShape { size, _ ->
-                moveTo(0f, 0f)
-                lineTo(size.width * 0.80f, 0f)
-                quadraticBezierTo(size.width * 0.96f, size.height / 2, size.width * 0.80f, size.height)
-                lineTo(0f, size.height)
-                close()
-            }
-            Column(Modifier.fillMaxHeight().fillMaxWidth(0.82f)
-                .offset(x = (-320 * (1 - tocProgress)).dp)
-                .clip(fanShape).background(MaterialTheme.colorScheme.surface)
-                .statusBarsPadding().navigationBarsPadding().padding(start = 20.dp, end = 72.dp, top = 24.dp, bottom = 24.dp)) {
-                Text("目录", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                Text(book.title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(12.dp))
-                // 章节项克制地沿弧偏移：以当前章为中心，小角度（≤6°）轻微倾斜、
-                // 小幅横移，完整可读不被弧边裁切。
-                LazyColumn {
-                    itemsIndexed(chapters!!) { i, c ->
-                        val rel = (i - chapterIndex).coerceIn(-5, 5)
-                        val angle = rel * 1.2f
-                        val arcX = (kotlin.math.abs(rel) * 2f).dp
-                        Row(Modifier.fillMaxWidth()
-                            .offset(x = arcX)
-                            .graphicsLayer {
-                                rotationZ = angle
-                                transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                            }
-                            .clickable {
-                                save(); chapterIndex = i; pendingScroll = 0; showToc = false
-                            }.padding(vertical = 10.dp),
-                            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                            Text(if (i == chapterIndex) "●" else "○", fontSize = 9.sp,
-                                color = if (i == chapterIndex) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Spacer(Modifier.width(8.dp))
-                            Text(c.title, maxLines = 1,
-                                fontWeight = if (i == chapterIndex) FontWeight.Bold else FontWeight.Normal,
-                                color = if (i == chapterIndex) MaterialTheme.colorScheme.primary
-                                        else MaterialTheme.colorScheme.onSurface)
-                        }
-                    }
-                }
-            }
+            com.ricardo.dastan.ui.components.FanChapterDrawer(
+                bookTitle = book.title,
+                chapters = chapters!!.mapIndexed { i, c ->
+                    com.ricardo.dastan.ui.components.FanChapter(c.title, i == chapterIndex) },
+                onChapterClick = { i -> save(); chapterIndex = i; pendingScroll = 0; showToc = false },
+                modifier = Modifier.offset(x = (-320 * (1 - tocProgress)).dp))
         }
     }
     if (showDetail && chapters != null) {
