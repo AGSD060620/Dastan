@@ -223,7 +223,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             AnimatedVisibility(barsVisible, enter = slideInVertically { -it } + fadeIn(),
                 exit = slideOutVertically { -it } + fadeOut()) {
             Row(Modifier.fillMaxWidth().background(bg.copy(alpha = 0.96f))
-                .statusBarsPadding().padding(horizontal = 4.dp, vertical = 2.dp),
+                .statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 2.dp),
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 IconButton(onClick = { save(); onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = fg) }
                 Text(book.title, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1,
@@ -349,25 +349,25 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 .clickable { showToc = false })
             val fanShape = GenericShape { size, _ ->
                 moveTo(0f, 0f)
-                lineTo(size.width * 0.72f, 0f)
-                quadraticBezierTo(size.width, size.height / 2, size.width * 0.72f, size.height)
+                lineTo(size.width * 0.80f, 0f)
+                quadraticBezierTo(size.width * 0.96f, size.height / 2, size.width * 0.80f, size.height)
                 lineTo(0f, size.height)
                 close()
             }
             Column(Modifier.fillMaxHeight().fillMaxWidth(0.82f)
                 .offset(x = (-320 * (1 - tocProgress)).dp)
                 .clip(fanShape).background(MaterialTheme.colorScheme.surface)
-                .statusBarsPadding().navigationBarsPadding().padding(start = 20.dp, end = 56.dp, top = 24.dp, bottom = 24.dp)) {
+                .statusBarsPadding().navigationBarsPadding().padding(start = 20.dp, end = 72.dp, top = 24.dp, bottom = 24.dp)) {
                 Text("目录", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(book.title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))
-                // 章节项沿扇形弧线散开：以当前章为扇心，离当前章越远角度越大、
-                // 沿弧线向右推出，文字本身随角度倾斜，不是直列表套弧形背景。
+                // 章节项克制地沿弧偏移：以当前章为中心，小角度（≤6°）轻微倾斜、
+                // 小幅横移，完整可读不被弧边裁切。
                 LazyColumn {
                     itemsIndexed(chapters!!) { i, c ->
-                        val rel = (i - chapterIndex).coerceIn(-7, 7)
-                        val angle = rel * 2.4f
-                        val arcX = (kotlin.math.abs(rel) * kotlin.math.abs(rel) * 1.6f).dp
+                        val rel = (i - chapterIndex).coerceIn(-5, 5)
+                        val angle = rel * 1.2f
+                        val arcX = (kotlin.math.abs(rel) * 2f).dp
                         Row(Modifier.fillMaxWidth()
                             .offset(x = arcX)
                             .graphicsLayer {
