@@ -3,7 +3,16 @@
 Kotlin + Jetpack Compose。Rust 核心引擎与 Filament 真 3D 为接口预留（未实现，不冒充）。
 纯本地：AndroidManifest 无 INTERNET 权限；网盘备份走系统 SAF，用户自选保存位置，不绑账号。
 
-## 已实现（v0.2.0 功能版，UI 沿用第一阶段，待依布拉音后续定 UI）
+## 已实现（v0.3.0「我的」页功能版，UI 简洁沿用，待依布拉音后续定 UI）
+- 我的：头像（选图本地存）+昵称 Ricardo 可编辑；阅历阅读时长统计（阅读页计时累积）；
+  里程碑勋章墙（阅读 10/50/100/300/500/1000 小时、读完 1/10/50 本，显示已解锁/进度）；
+  摘抄（阅读页长按选字点「摘抄」保存，列表查看删除）；
+  读过（进度100%自动或阅读页对勾手动标记，列表可取消）；
+  同步=网盘备份入口（导出/恢复 zip，含摘抄/阅历/头像）；
+  设置：系统主题跟随、自动解析书名作者（文件名）、TXT 自动生成封面、
+  网盘自动备份（选定位置后离开阅读自动写入）、系统字体兼容。
+  无订阅/签到/探索/书评/退出登录（纯本地无账号）。
+- v0.2.0 功能保留：
 - 图标：DASTAN 字标自适应图标（各密度 mipmap + adaptive-icon），关于页/书架页眉同图。
 - TXT 真解析：UTF-8/UTF-16 BOM、严格 UTF-8 试解失败回退 GB18030（兼容 GBK）；
   章节识别（第X章/回/卷、Chapter、序章/番外等），无章节长文自动分节。
@@ -24,7 +33,7 @@ Kotlin + Jetpack Compose。Rust 核心引擎与 Filament 真 3D 为接口预留�
 - UI 美化：按依布拉音要求先功能后 UI，等他指令再做。
 
 ## 编译
-- GitHub Actions：push main 自动编译 debug APK 并发布到 Release v0.2.0。
+- GitHub Actions：push main 自动编译 debug APK 并发布到 Release（workflow 写死 v0.2.0 时覆盖同名 APK，版本号以 app 内为准）。
   图标 PNG 在仓库中以 assets-base64/*.b64 文本存放，workflow 编译前解码还原
   （本地工程 res/ 里已有真实 PNG，Android Studio 直接打开即可）。
 - 本地：Android Studio 打开本目录（路径勿含中文）→ Gradle Sync → Run。

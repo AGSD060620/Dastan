@@ -7,10 +7,15 @@ data class Book(
     val progress: Float = 0f, val lastReadAt: Long = 0L,
     val fileName: String = "", val coverPath: String = "",
     val chapterIndex: Int = 0, val scrollOffset: Int = 0,
+    val finished: Boolean = false, val finishedAt: Long = 0L,
 )
 data class Bookmark(
     val id: String, val bookId: String, val chapterIndex: Int,
     val scrollOffset: Int, val label: String, val createdAt: Long,
+)
+data class Excerpt(
+    val id: String, val bookId: String, val bookTitle: String,
+    val chapterTitle: String, val text: String, val createdAt: Long,
 )
 data class Chapter(val title: String, val text: String)
 val SAMPLE_BOOK = Book("sample","达斯坦 · 示例","佚名","SAMPLE",coverColor=0xFF5B4A68L)

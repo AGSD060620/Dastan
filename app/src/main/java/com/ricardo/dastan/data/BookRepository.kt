@@ -7,14 +7,24 @@ interface BookRepository {
     fun loadBooks(): List<Book>; fun saveBooks(books: List<Book>)
     fun loadSettings(): ReaderSettings; fun saveSettings(s: ReaderSettings)
     fun loadBookmarks(): List<Bookmark>; fun saveBookmarks(b: List<Bookmark>)
+    fun loadExcerpts(): List<Excerpt>; fun saveExcerpts(e: List<Excerpt>)
+    fun loadReadSeconds(): Long; fun addReadSeconds(delta: Long): Long
     fun exportBackupJson(): String; fun importBackupJson(json: String): Boolean
 }
-data class ReaderSettings(val fontSizeSp: Float = 18f, val theme: String = "纸色", val lineHeight: Float = 1.7f)
+data class ReaderSettings(
+    val fontSizeSp: Float = 18f, val theme: String = "纸色", val lineHeight: Float = 1.7f,
+    val nickname: String = "Ricardo", val avatarPath: String = "",
+    val systemTheme: Boolean = true, val autoParseName: Boolean = true,
+    val txtAutoCover: Boolean = true, val autoBackup: Boolean = false,
+    val autoBackupUri: String = "", val systemFontCompat: Boolean = true,
+)
 class JsonBookRepository(context: Context) : BookRepository {
     val dir: File = context.filesDir
     private val booksFile = File(dir, "books.json")
     private val settingsFile = File(dir, "settings.json")
     private val bookmarksFile = File(dir, "bookmarks.json")
+    private val excerptsFile = File(dir, "excerpts.json")
+    private val statsFile = File(dir, "stats.json")
     override fun loadBooks(): List<Book> {
         if (!booksFile.exists()) return listOf(SAMPLE_BOOK)
         return runCatching { parseBooks(JSONArray(booksFile.readText())) }.getOrDefault(listOf(SAMPLE_BOOK))
@@ -23,41 +33,66 @@ class JsonBookRepository(context: Context) : BookRepository {
     override fun saveBooks(books: List<Book>) { booksFile.writeText(booksToJson(books).toString()) }
     override fun loadSettings(): ReaderSettings {
         if (!settingsFile.exists()) return ReaderSettings()
-        return runCatching { val o = JSONObject(settingsFile.readText())
-            ReaderSettings(o.optDouble("fontSizeSp",18.0).toFloat(), o.optString("theme","纸色"),
-                o.optDouble("lineHeight",1.7).toFloat()) }.getOrDefault(ReaderSettings())
+        return runCatching { parseSettings(JSONObject(settingsFile.readText())) }.getOrDefault(ReaderSettings())
     }
-    override fun saveSettings(s: ReaderSettings) {
-        settingsFile.writeText(settingsToJson(s).toString())
-    }
+    override fun saveSettings(s: ReaderSettings) { settingsFile.writeText(settingsToJson(s).toString()) }
     override fun loadBookmarks(): List<Bookmark> {
         if (!bookmarksFile.exists()) return emptyList()
         return runCatching { parseBookmarks(JSONArray(bookmarksFile.readText())) }.getOrDefault(emptyList())
     }
     override fun saveBookmarks(b: List<Bookmark>) { bookmarksFile.writeText(bookmarksToJson(b).toString()) }
+    override fun loadExcerpts(): List<Excerpt> {
+        if (!excerptsFile.exists()) return emptyList()
+        return runCatching { parseExcerpts(JSONArray(excerptsFile.readText())) }.getOrDefault(emptyList())
+    }
+    override fun saveExcerpts(e: List<Excerpt>) { excerptsFile.writeText(excerptsToJson(e).toString()) }
+    override fun loadReadSeconds(): Long {
+        if (!statsFile.exists()) return 0L
+        return runCatching { JSONObject(statsFile.readText()).optLong("totalReadSeconds", 0L) }.getOrDefault(0L)
+    }
+    override fun addReadSeconds(delta: Long): Long {
+        val total = loadReadSeconds() + delta.coerceAtLeast(0L)
+        statsFile.writeText(JSONObject().put("totalReadSeconds", total).toString())
+        return total
+    }
     override fun exportBackupJson(): String = JSONObject()
-        .put("app","dastan").put("version",2)
+        .put("app","dastan").put("version",3)
         .put("books", booksToJson(loadBooks()))
         .put("bookmarks", bookmarksToJson(loadBookmarks()))
+        .put("excerpts", excerptsToJson(loadExcerpts()))
+        .put("totalReadSeconds", loadReadSeconds())
         .put("settings", settingsToJson(loadSettings())).toString(2)
     override fun importBackupJson(json: String): Boolean = runCatching {
         val o = JSONObject(json); require(o.optString("app")=="dastan")
         saveBooks(parseBooks(o.getJSONArray("books")))
         o.optJSONArray("bookmarks")?.let { saveBookmarks(parseBookmarks(it)) }
-        o.optJSONObject("settings")?.let { s -> saveSettings(ReaderSettings(
-            s.optDouble("fontSizeSp",18.0).toFloat(), s.optString("theme","纸色"),
-            s.optDouble("lineHeight",1.7).toFloat())) }
+        o.optJSONArray("excerpts")?.let { saveExcerpts(parseExcerpts(it)) }
+        if (o.has("totalReadSeconds")) statsFile.writeText(
+            JSONObject().put("totalReadSeconds", o.optLong("totalReadSeconds", 0L)).toString())
+        o.optJSONObject("settings")?.let { saveSettings(parseSettings(it)) }
         true
     }.getOrDefault(false)
+    private fun parseSettings(o: JSONObject) = ReaderSettings(
+        o.optDouble("fontSizeSp",18.0).toFloat(), o.optString("theme","纸色"),
+        o.optDouble("lineHeight",1.7).toFloat(),
+        o.optString("nickname","Ricardo").ifBlank { "Ricardo" }, o.optString("avatarPath"),
+        o.optBoolean("systemTheme",true), o.optBoolean("autoParseName",true),
+        o.optBoolean("txtAutoCover",true), o.optBoolean("autoBackup",false),
+        o.optString("autoBackupUri"), o.optBoolean("systemFontCompat",true))
     private fun settingsToJson(s: ReaderSettings) = JSONObject()
         .put("fontSizeSp",s.fontSizeSp.toDouble()).put("theme",s.theme).put("lineHeight",s.lineHeight.toDouble())
+        .put("nickname",s.nickname).put("avatarPath",s.avatarPath)
+        .put("systemTheme",s.systemTheme).put("autoParseName",s.autoParseName)
+        .put("txtAutoCover",s.txtAutoCover).put("autoBackup",s.autoBackup)
+        .put("autoBackupUri",s.autoBackupUri).put("systemFontCompat",s.systemFontCompat)
     private fun booksToJson(books: List<Book>): JSONArray {
         val a = JSONArray()
         books.forEach { b -> a.put(JSONObject().put("id",b.id).put("title",b.title).put("author",b.author)
             .put("format",b.format).put("uri",b.uri).put("coverColor",b.coverColor)
             .put("progress",b.progress.toDouble()).put("lastReadAt",b.lastReadAt)
             .put("fileName",b.fileName).put("coverPath",b.coverPath)
-            .put("chapterIndex",b.chapterIndex).put("scrollOffset",b.scrollOffset)) }
+            .put("chapterIndex",b.chapterIndex).put("scrollOffset",b.scrollOffset)
+            .put("finished",b.finished).put("finishedAt",b.finishedAt)) }
         return a
     }
     private fun parseBooks(a: JSONArray): List<Book> = (0 until a.length()).map { i ->
@@ -66,7 +101,8 @@ class JsonBookRepository(context: Context) : BookRepository {
             o.optString("format","TXT"),o.optString("uri"),o.optLong("coverColor",0xFF7A4A2BL),
             o.optDouble("progress",0.0).toFloat(),o.optLong("lastReadAt",0L),
             o.optString("fileName"),o.optString("coverPath"),
-            o.optInt("chapterIndex",0),o.optInt("scrollOffset",0))
+            o.optInt("chapterIndex",0),o.optInt("scrollOffset",0),
+            o.optBoolean("finished",false),o.optLong("finishedAt",0L))
     }
     private fun bookmarksToJson(list: List<Bookmark>): JSONArray {
         val a = JSONArray()
@@ -79,5 +115,17 @@ class JsonBookRepository(context: Context) : BookRepository {
         val o = a.getJSONObject(i)
         Bookmark(o.optString("id"),o.optString("bookId"),o.optInt("chapterIndex"),
             o.optInt("scrollOffset"),o.optString("label"),o.optLong("createdAt"))
+    }
+    private fun excerptsToJson(list: List<Excerpt>): JSONArray {
+        val a = JSONArray()
+        list.forEach { e -> a.put(JSONObject().put("id",e.id).put("bookId",e.bookId)
+            .put("bookTitle",e.bookTitle).put("chapterTitle",e.chapterTitle)
+            .put("text",e.text).put("createdAt",e.createdAt)) }
+        return a
+    }
+    private fun parseExcerpts(a: JSONArray): List<Excerpt> = (0 until a.length()).map { i ->
+        val o = a.getJSONObject(i)
+        Excerpt(o.optString("id"),o.optString("bookId"),o.optString("bookTitle"),
+            o.optString("chapterTitle"),o.optString("text"),o.optLong("createdAt"))
     }
 }

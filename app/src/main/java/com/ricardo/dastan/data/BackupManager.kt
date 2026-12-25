@@ -14,7 +14,7 @@ object BackupManager {
             zip.putNextEntry(ZipEntry("backup.json"))
             zip.write(repo.exportBackupJson().toByteArray()); zip.closeEntry()
             if (includeFiles) {
-                listOf("books", "covers").forEach { sub ->
+                listOf("books", "covers", "avatar").forEach { sub ->
                     File(context.filesDir, sub).listFiles()?.filter { it.isFile }?.forEach { f ->
                         zip.putNextEntry(ZipEntry("$sub/${f.name}"))
                         f.inputStream().use { it.copyTo(zip) }; zip.closeEntry()
@@ -35,7 +35,7 @@ object BackupManager {
                     val name = e.name.replace('\\','/')
                     when {
                         name == "backup.json" -> json = BookParser.decodeText(zip.readBytes())
-                        name.startsWith("books/") || name.startsWith("covers/") -> {
+                        name.startsWith("books/") || name.startsWith("covers/") || name.startsWith("avatar/") -> {
                             val safe = File(name).name // 防路径穿越，只取文件名
                             val dir = File(context.filesDir, name.substringBefore('/')).apply { mkdirs() }
                             File(dir, safe).outputStream().use { zip.copyTo(it) }
