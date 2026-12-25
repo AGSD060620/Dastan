@@ -53,7 +53,9 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlin.math.hypot
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -245,20 +247,51 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             } else {
                 val ch = chs[chapterIndex.coerceIn(0, chs.lastIndex)]
                 Text(ZhConvert.convert(ch.title, settings.zhMode), color = fg, fontWeight = FontWeight.Bold, fontSize = 20.sp,
-                    modifier = Modifier.padding(horizontal = 26.dp, vertical = 8.dp))
+                    modifier = Modifier.fillMaxWidth().clickable { barsVisible = !barsVisible }
+                        .padding(horizontal = 26.dp, vertical = 8.dp))
                 val displayText = remember(ch.text, settings.paragraphSpacing, settings.zhMode) {
                     val converted = ZhConvert.convert(ch.text, settings.zhMode)
                     val extra = "\n".repeat(settings.paragraphSpacing.toInt().coerceIn(0, 3))
                     if (extra.isEmpty()) converted else converted.replace("\n\n", "\n\n$extra")
                 }
+                // 单击观察器：正文是可选中 TextView(AndroidView)，会消费触摸，
+                // 父层 detectTapGestures 永远收不到点击（v0.3.0 上下栏呼不出的根源）。
+                // 改在 Initial 阶段只观察不消费：滑动/长按选字照常，短促小位移单击切换上下栏。
+                val latestSettings by rememberUpdatedState(settings)
+                val latestBars by rememberUpdatedState(barsVisible)
                 Box(Modifier.weight(1f).nestedScroll(pullConnection)
-                    .pointerInput(settings.pageMode, settings.fullscreenNext) {
-                        detectTapGestures { offset ->
-                            when {
-                                settings.fullscreenNext -> pageBy(1)
-                                settings.pageMode == "点击翻页" && offset.x < size.width / 3 -> pageBy(-1)
-                                settings.pageMode == "点击翻页" && offset.x > size.width * 2 / 3 -> pageBy(1)
-                                else -> barsVisible = !barsVisible
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            while (true) {
+                                val downEvent = awaitPointerEvent(PointerEventPass.Initial)
+                                val down = downEvent.changes.firstOrNull { it.pressed } ?: continue
+                                val wasScrolling = scroll.isScrollInProgress
+                                val startPos = down.position
+                                val startTime = down.uptimeMillis
+                                var maxDist = 0f
+                                var upPos = startPos
+                                var upTime = startTime
+                                var cancelled = false
+                                while (true) {
+                                    val ev = awaitPointerEvent(PointerEventPass.Initial)
+                                    val ch = ev.changes.firstOrNull { it.id == down.id } ?: break
+                                    maxDist = maxOf(maxDist, hypot(
+                                        ch.position.x - startPos.x, ch.position.y - startPos.y))
+                                    if (!ch.pressed) { upPos = ch.position; upTime = ch.uptimeMillis; break }
+                                    if (ev.changes.size > 1) cancelled = true
+                                }
+                                val isTap = !cancelled && !wasScrolling &&
+                                    maxDist <= viewConfiguration.touchSlop &&
+                                    upTime - startTime <= 350L
+                                if (isTap) {
+                                    val s = latestSettings
+                                    when {
+                                        s.fullscreenNext -> pageBy(1)
+                                        s.pageMode == "点击翻页" && upPos.x < size.width / 3 -> pageBy(-1)
+                                        s.pageMode == "点击翻页" && upPos.x > size.width * 2 / 3 -> pageBy(1)
+                                        else -> barsVisible = !latestBars
+                                    }
+                                }
                             }
                         }
                     }) {
