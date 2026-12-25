@@ -14,8 +14,14 @@ import android.view.Menu
 import android.view.MenuItem
 import android.view.WindowManager
 import android.widget.TextView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -89,6 +95,14 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     var showToc by remember { mutableStateOf(false) }
     var showDetail by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var barsVisible by remember { mutableStateOf(true) }
+    // 滑动阅读时隐藏上下栏，停下点击页面呼出
+    LaunchedEffect(scroll.isScrollInProgress) {
+        if (scroll.isScrollInProgress) barsVisible = false
+    }
+    BackHandler(enabled = showToc || showDetail || showMore) {
+        showToc = false; showDetail = false; showMore = false
+    }
     var pendingScroll by remember(book.id) { mutableIntStateOf(book.scrollOffset) }
     var sessionSeconds by remember(book.id) { mutableLongStateOf(0L) }
     var clock by remember { mutableStateOf("") }
@@ -203,7 +217,11 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             Box(Modifier.fillMaxSize().background(bg.copy(alpha = settings.bgMask.coerceIn(0f, 0.9f))))
         }
         Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().padding(4.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+            AnimatedVisibility(barsVisible, enter = slideInVertically { -it } + fadeIn(),
+                exit = slideOutVertically { -it } + fadeOut()) {
+            Row(Modifier.fillMaxWidth().background(bg.copy(alpha = 0.96f))
+                .statusBarsPadding().padding(horizontal = 4.dp, vertical = 2.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 IconButton(onClick = { save(); onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = fg) }
                 Text(book.title, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1,
                     modifier = Modifier.weight(1f))
@@ -214,6 +232,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 IconButton(onClick = { save(); onMarkFinished() }) {
                     Icon(Icons.Filled.CheckCircle, "标记读完", tint = if (book.finished) Color(0xFF3E7C4F) else fg) }
                 IconButton(onClick = { showMore = true }) { Icon(Icons.Filled.MoreVert, "更多", tint = fg) }
+            }
             }
             val chs = chapters
             if (chs == null) {
@@ -236,10 +255,9 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                         detectTapGestures { offset ->
                             when {
                                 settings.fullscreenNext -> pageBy(1)
-                                settings.pageMode == "点击翻页" -> {
-                                    if (offset.x < size.width / 3) pageBy(-1)
-                                    else if (offset.x > size.width * 2 / 3) pageBy(1)
-                                }
+                                settings.pageMode == "点击翻页" && offset.x < size.width / 3 -> pageBy(-1)
+                                settings.pageMode == "点击翻页" && offset.x > size.width * 2 / 3 -> pageBy(1)
+                                else -> barsVisible = !barsVisible
                             }
                         }
                     }) {
@@ -275,12 +293,17 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                         })
                     }
                 }
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween,
+                AnimatedVisibility(barsVisible, enter = slideInVertically { it } + fadeIn(),
+                    exit = slideOutVertically { it } + fadeOut()) {
+                Row(Modifier.fillMaxWidth().background(bg.copy(alpha = 0.96f))
+                    .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     TextButton(enabled = chapterIndex > 0, onClick = { save(); chapterIndex--; pendingScroll = 0 }) { Text("上一章", color = fg) }
                     Text("${chapterIndex + 1} / ${chs.size} · ${(currentProgress() * 100).toInt()}%", color = fg, fontSize = 13.sp)
                     TextButton(enabled = chapterIndex < chs.lastIndex,
                         onClick = { save(); chapterIndex++; pendingScroll = 0 }) { Text("下一章", color = fg) }
+                }
                 }
             }
         }
@@ -299,7 +322,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             Column(Modifier.fillMaxHeight().fillMaxWidth(0.82f)
                 .offset(x = (-320 * (1 - tocProgress)).dp)
                 .clip(fanShape).background(MaterialTheme.colorScheme.surface)
-                .padding(start = 20.dp, end = 56.dp, top = 24.dp, bottom = 24.dp)) {
+                .statusBarsPadding().navigationBarsPadding().padding(start = 20.dp, end = 56.dp, top = 24.dp, bottom = 24.dp)) {
                 Text("目录", fontSize = 20.sp, fontWeight = FontWeight.Bold)
                 Text(book.title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Spacer(Modifier.height(12.dp))

@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.net.Uri
 import android.provider.OpenableColumns
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
@@ -133,6 +134,8 @@ fun DastanApp() {
         }
     }
     DastanTheme(systemTheme = settings.systemTheme) {
+        // 返回栈：阅读中按系统返回先回书架/藏书，不退出应用
+        BackHandler(enabled = reading != null) { reading = null; autoBackupNow() }
         if (reading != null) {
             val current = books.firstOrNull { it.id == reading!!.id } ?: reading!!
             ReaderScreen(current, settings, bookmarks, excerpts, totalReadSeconds,
