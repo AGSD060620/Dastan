@@ -12,6 +12,13 @@ Kotlin + Jetpack Compose。Rust 核心引擎与 Filament 真 3D 为接口预留�
   设置：系统主题跟随、自动解析书名作者（文件名）、TXT 自动生成封面、
   网盘自动备份（选定位置后离开阅读自动写入）、系统字体兼容。
   无订阅/签到/探索/书评/退出登录（纯本地无账号）。
+- 阅读页 v0.3 追加：EPUB 跳过 titlepage/cover/toc 等非正文章节（不把文件名当正文）；
+  目录左侧扇形弧度弹出选章；详情（进度/章/字数/累计阅读/书签/摘抄）；
+  更多：主题/字体/字号/行距/段距/翻页模式（滚动/点击）/定位/全文搜索/音量键翻页/
+  屏幕常亮/时间电量/沉浸式/点击动画/下拉书签/全屏下一页/背景图+遮罩+跟随滚动/
+  状态栏/导航栏/锁定竖屏，均已实现。
+- 签名：build.gradle 支持固定签名（环境变量 GitHub Secrets 或本地 keystore.properties，
+  已 gitignore，keystore 不入仓）；无配置时默认 debug 签名。Secrets/workflow 步骤见签名说明。
 - v0.2.0 功能保留：
 - 图标：DASTAN 字标自适应图标（各密度 mipmap + adaptive-icon），关于页/书架页眉同图。
 - TXT 真解析：UTF-8/UTF-16 BOM、严格 UTF-8 试解失败回退 GB18030（兼容 GBK）；

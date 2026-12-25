@@ -151,12 +151,20 @@ object BookParser {
         val spine = Regex("""<itemref\s[^>]*>""").findAll(opf)
             .mapNotNull { attr(it.value, "idref") }.toList()
         val chapters = mutableListOf<Chapter>()
+        // 非正文章节：封面/扉页/版权/目录/导航等，跳过，避免把 titlepage.xhtml 之类当正文
+        val nonContent = Regex("(?i)(^|[/_-])(titlepage|title-page|cover|copyright|toc|nav|contents|frontmatter|halftitle)([/_.-]|$)")
         for (idref in spine) {
             val item = manifest[idref] ?: continue
             if (!item.second.contains("html") && !item.first.endsWith(".xhtml",true) && !item.first.endsWith(".html",true)) continue
+            if (item.third.contains("nav")) continue
+            val base = item.first.substringAfterLast('/')
+            if (nonContent.containsMatchIn(base) || nonContent.containsMatchIn(idref)) continue
             val html = files[item.first]?.let { decodeText(it) } ?: continue
-            val text = htmlToText(html)
-            if (text.isBlank()) continue
+            // 去掉纯文件名行（如 titlepage.xhtml）与图片占位残留
+            val text = htmlToText(html).lines()
+                .filterNot { it.trim().matches(Regex("(?i)[\\w.-]+\\.(xhtml|html|htm)")) }
+                .joinToString("\n").trim()
+            if (text.isBlank() || text.length < 20) continue
             val heading = Regex("""<h[1-3][^>]*>(.*?)</h[1-3]>""", RegexOption.DOT_MATCHES_ALL)
                 .find(html)?.groupValues?.get(1)?.let { stripHtml(it).trim() }
             chapters += Chapter(tocTitles[item.first]?.takeIf { it.isNotEmpty() }

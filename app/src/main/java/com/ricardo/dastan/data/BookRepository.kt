@@ -17,6 +17,15 @@ data class ReaderSettings(
     val systemTheme: Boolean = true, val autoParseName: Boolean = true,
     val txtAutoCover: Boolean = true, val autoBackup: Boolean = false,
     val autoBackupUri: String = "", val systemFontCompat: Boolean = true,
+    // 阅读页「更多」
+    val paragraphSpacing: Float = 1f, val pageMode: String = "滚动",
+    val volumeKeyPage: Boolean = false, val keepScreenOn: Boolean = false,
+    val showTimeBattery: Boolean = true, val immersive: Boolean = false,
+    val clickAnim: Boolean = true, val pullBookmark: Boolean = false,
+    val fullscreenNext: Boolean = false, val bgMask: Float = 0.35f,
+    val bgFollow: Boolean = false, val bgImagePath: String = "",
+    val showStatusBar: Boolean = true, val showNavBar: Boolean = true,
+    val lockPortrait: Boolean = false,
 )
 class JsonBookRepository(context: Context) : BookRepository {
     val dir: File = context.filesDir
@@ -78,13 +87,29 @@ class JsonBookRepository(context: Context) : BookRepository {
         o.optString("nickname","Ricardo").ifBlank { "Ricardo" }, o.optString("avatarPath"),
         o.optBoolean("systemTheme",true), o.optBoolean("autoParseName",true),
         o.optBoolean("txtAutoCover",true), o.optBoolean("autoBackup",false),
-        o.optString("autoBackupUri"), o.optBoolean("systemFontCompat",true))
+        o.optString("autoBackupUri"), o.optBoolean("systemFontCompat",true),
+        o.optDouble("paragraphSpacing",1.0).toFloat(), o.optString("pageMode","滚动"),
+        o.optBoolean("volumeKeyPage",false), o.optBoolean("keepScreenOn",false),
+        o.optBoolean("showTimeBattery",true), o.optBoolean("immersive",false),
+        o.optBoolean("clickAnim",true), o.optBoolean("pullBookmark",false),
+        o.optBoolean("fullscreenNext",false), o.optDouble("bgMask",0.35).toFloat(),
+        o.optBoolean("bgFollow",false), o.optString("bgImagePath"),
+        o.optBoolean("showStatusBar",true), o.optBoolean("showNavBar",true),
+        o.optBoolean("lockPortrait",false))
     private fun settingsToJson(s: ReaderSettings) = JSONObject()
         .put("fontSizeSp",s.fontSizeSp.toDouble()).put("theme",s.theme).put("lineHeight",s.lineHeight.toDouble())
         .put("nickname",s.nickname).put("avatarPath",s.avatarPath)
         .put("systemTheme",s.systemTheme).put("autoParseName",s.autoParseName)
         .put("txtAutoCover",s.txtAutoCover).put("autoBackup",s.autoBackup)
         .put("autoBackupUri",s.autoBackupUri).put("systemFontCompat",s.systemFontCompat)
+        .put("paragraphSpacing",s.paragraphSpacing.toDouble()).put("pageMode",s.pageMode)
+        .put("volumeKeyPage",s.volumeKeyPage).put("keepScreenOn",s.keepScreenOn)
+        .put("showTimeBattery",s.showTimeBattery).put("immersive",s.immersive)
+        .put("clickAnim",s.clickAnim).put("pullBookmark",s.pullBookmark)
+        .put("fullscreenNext",s.fullscreenNext).put("bgMask",s.bgMask.toDouble())
+        .put("bgFollow",s.bgFollow).put("bgImagePath",s.bgImagePath)
+        .put("showStatusBar",s.showStatusBar).put("showNavBar",s.showNavBar)
+        .put("lockPortrait",s.lockPortrait)
     private fun booksToJson(books: List<Book>): JSONArray {
         val a = JSONArray()
         books.forEach { b -> a.put(JSONObject().put("id",b.id).put("title",b.title).put("author",b.author)

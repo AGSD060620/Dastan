@@ -1,6 +1,17 @@
 apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 apply plugin: 'org.jetbrains.kotlin.plugin.compose'
+
+// 固定签名：优先环境变量（GitHub Secrets 注入），其次本地 keystore.properties（勿提交）。
+// 无签名配置时用默认 debug 签名（每台机器不同，覆盖安装可能冲突）。
+def ksProps = new Properties()
+def ksFile = rootProject.file('keystore.properties')
+if (ksFile.exists()) ksProps.load(new FileInputStream(ksFile))
+def ksPath = System.getenv('DASTAN_KEYSTORE_PATH') ?: ksProps.getProperty('storeFile')
+def ksPass = System.getenv('DASTAN_KEYSTORE_PASSWORD') ?: ksProps.getProperty('storePassword')
+def ksAlias = System.getenv('DASTAN_KEY_ALIAS') ?: ksProps.getProperty('keyAlias')
+def ksKeyPass = System.getenv('DASTAN_KEY_PASSWORD') ?: ksProps.getProperty('keyPassword')
+
 android {
     namespace = "com.ricardo.dastan"
     compileSdk = 36
@@ -14,7 +25,19 @@ android {
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = '17' }
-    buildTypes { release { minifyEnabled false; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
+    signingConfigs {
+        if (ksPath) {
+            dastan {
+                storeFile file(ksPath)
+                storePassword ksPass
+                keyAlias ksAlias
+                keyPassword ksKeyPass
+            }
+        }
+    }
+    buildTypes {
+        debug { if (ksPath) signingConfig signingConfigs.dastan }
+        release { if (ksPath) signingConfig signingConfigs.dastan; minifyEnabled false; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
 }
 dependencies {
     implementation project(':book3d')

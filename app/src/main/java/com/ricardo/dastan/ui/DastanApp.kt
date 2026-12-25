@@ -135,7 +135,8 @@ fun DastanApp() {
     DastanTheme(systemTheme = settings.systemTheme) {
         if (reading != null) {
             val current = books.firstOrNull { it.id == reading!!.id } ?: reading!!
-            ReaderScreen(current, settings, bookmarks,
+            ReaderScreen(current, settings, bookmarks, excerpts, totalReadSeconds,
+                onSettings = { settings = it; repo.saveSettings(it) },
                 onSaveProgress = { ch, scroll, prog ->
                     books = books.map { if (it.id == current.id) {
                         val done = it.finished || prog >= 0.999f
@@ -148,6 +149,7 @@ fun DastanApp() {
                 onAddBookmark = { bm -> bookmarks = bookmarks + bm; repo.saveBookmarks(bookmarks); notice = "书签已添加" },
                 onDeleteBookmark = { bm -> bookmarks = bookmarks.filter { it.id != bm.id }; repo.saveBookmarks(bookmarks) },
                 onSaveExcerpt = { ex -> excerpts = excerpts + ex; repo.saveExcerpts(excerpts); notice = "摘抄已保存" },
+                onDeleteExcerpt = { ex -> excerpts = excerpts.filter { it.id != ex.id }; repo.saveExcerpts(excerpts) },
                 onReadSeconds = { delta -> totalReadSeconds = repo.addReadSeconds(delta) },
                 onMarkFinished = {
                     books = books.map { if (it.id == current.id)
