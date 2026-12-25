@@ -220,23 +220,6 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             Box(Modifier.fillMaxSize().background(bg.copy(alpha = settings.bgMask.coerceIn(0f, 0.9f))))
         }
         Column(Modifier.fillMaxSize()) {
-            AnimatedVisibility(barsVisible, enter = slideInVertically { -it } + fadeIn(),
-                exit = slideOutVertically { -it } + fadeOut()) {
-            Row(Modifier.fillMaxWidth().background(bg.copy(alpha = 0.96f))
-                .statusBarsPadding().padding(start = 4.dp, end = 4.dp, top = 16.dp, bottom = 2.dp),
-                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                IconButton(onClick = { save(); onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = fg) }
-                Text(book.title, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1,
-                    modifier = Modifier.weight(1f))
-                if (settings.showTimeBattery) Text("$clock · ${batteryPercent(context)}%",
-                    color = fg.copy(alpha = 0.6f), fontSize = 12.sp)
-                IconButton(onClick = { showDetail = true }) { Icon(Icons.Filled.Info, "详情", tint = fg) }
-                IconButton(onClick = { showToc = true }) { Icon(Icons.AutoMirrored.Filled.List, "目录", tint = fg) }
-                IconButton(onClick = { save(); onMarkFinished() }) {
-                    Icon(Icons.Filled.CheckCircle, "标记读完", tint = if (book.finished) Color(0xFF3E7C4F) else fg) }
-                IconButton(onClick = { showMore = true }) { Icon(Icons.Filled.MoreVert, "更多", tint = fg) }
-            }
-            }
             val chs = chapters
             if (chs == null) {
                 Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
@@ -330,14 +313,30 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 }
                 AnimatedVisibility(barsVisible, enter = slideInVertically { it } + fadeIn(),
                     exit = slideOutVertically { it } + fadeOut()) {
-                Row(Modifier.fillMaxWidth().background(bg.copy(alpha = 0.96f))
-                    .navigationBarsPadding().padding(horizontal = 12.dp, vertical = 4.dp),
+                Column(Modifier.fillMaxWidth().background(bg.copy(alpha = 0.96f))
+                    .navigationBarsPadding()) {
+                // 全部按钮在底部，顶部不留按钮
+                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    IconButton(onClick = { save(); onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = fg) }
+                    Text(book.title, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1,
+                        modifier = Modifier.weight(1f))
+                    if (settings.showTimeBattery) Text("$clock · ${batteryPercent(context)}%",
+                        color = fg.copy(alpha = 0.6f), fontSize = 12.sp)
+                    IconButton(onClick = { showDetail = true }) { Icon(Icons.Filled.Info, "详情", tint = fg) }
+                    IconButton(onClick = { showToc = true }) { Icon(Icons.AutoMirrored.Filled.List, "目录", tint = fg) }
+                    IconButton(onClick = { save(); onMarkFinished() }) {
+                        Icon(Icons.Filled.CheckCircle, "标记读完", tint = if (book.finished) Color(0xFF3E7C4F) else fg) }
+                    IconButton(onClick = { showMore = true }) { Icon(Icons.Filled.MoreVert, "更多", tint = fg) }
+                }
+                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                     TextButton(enabled = chapterIndex > 0, onClick = { save(); chapterIndex--; pendingScroll = 0 }) { Text("上一章", color = fg) }
                     Text("${chapterIndex + 1} / ${chs.size} · ${(currentProgress() * 100).toInt()}%", color = fg, fontSize = 13.sp)
                     TextButton(enabled = chapterIndex < chs.lastIndex,
                         onClick = { save(); chapterIndex++; pendingScroll = 0 }) { Text("下一章", color = fg) }
+                }
                 }
                 }
             }
