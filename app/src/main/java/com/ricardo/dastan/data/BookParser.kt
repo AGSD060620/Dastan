@@ -1,0 +1,188 @@
+package com.ricardo.dastan.data
+import android.content.Context
+import android.net.Uri
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
+import java.util.zip.ZipInputStream
+/**
+ * Kotlin 真解析（Rust 接入前实现）：TXT 编码识别+章节切分；
+ * EPUB 用 ZipInputStream 读 container/OPF/spine/toc，提取封面与正文。
+ * Rust/Filament 仍为接口预留，未冒充完成。
+ */
+object BookParser {
+    data class EpubMeta(val title: String?, val author: String?, val coverBytes: ByteArray?, val coverExt: String)
+
+    fun bookFile(context: Context, book: Book): File? =
+        if (book.fileName.isNotBlank()) File(context.filesDir, "books/${book.fileName}").takeIf { it.exists() } else null
+
+    fun readBytes(context: Context, book: Book): ByteArray? {
+        bookFile(context, book)?.let { return it.readBytes() }
+        if (book.uri.isNotBlank()) return runCatching {
+            context.contentResolver.openInputStream(Uri.parse(book.uri))?.use { it.readBytes() } }.getOrNull()
+        return null
+    }
+
+    fun parse(context: Context, book: Book): List<Chapter> {
+        if (book.format == "SAMPLE") return listOf(Chapter("示例", SAMPLE_TEXT))
+        val bytes = readBytes(context, book) ?: return listOf(Chapter("无法打开", "书籍文件不存在或权限失效，请重新导入。"))
+        return runCatching {
+            if (book.format == "EPUB") parseEpub(bytes).second else parseTxt(bytes)
+        }.getOrElse { listOf(Chapter("解析失败", "这本书解析失败：${it.message}")) }
+    }
+
+    // ---------- TXT ----------
+    fun decodeText(bytes: ByteArray): String {
+        if (bytes.size >= 3 && bytes[0]==0xEF.toByte() && bytes[1]==0xBB.toByte() && bytes[2]==0xBF.toByte())
+            return String(bytes, 3, bytes.size-3, Charsets.UTF_8)
+        if (bytes.size >= 2 && bytes[0]==0xFF.toByte() && bytes[1]==0xFE.toByte())
+            return String(bytes, Charsets.UTF_16LE)
+        if (bytes.size >= 2 && bytes[0]==0xFE.toByte() && bytes[1]==0xFF.toByte())
+            return String(bytes, Charsets.UTF_16BE)
+        // 严格 UTF-8 试解，失败回退 GB18030（兼容 GBK）
+        val strict = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)
+        return runCatching { strict.decode(ByteBuffer.wrap(bytes)).toString() }
+            .getOrElse { String(bytes, Charset.forName("GB18030")) }
+    }
+    private val chapterRegex = Regex(
+        """^\s*(第[0-9零一二三四五六七八九十百千两]+[章节回卷部篇集].{0,40}|Chapter\s+\d+.{0,40}|序章|楔子|引子|尾声|后记|番外.{0,30})\s*$""",
+        RegexOption.IGNORE_CASE)
+    fun parseTxt(bytes: ByteArray): List<Chapter> {
+        val text = decodeText(bytes).replace("\r\n","\n").replace('\r','\n')
+        val chapters = mutableListOf<Chapter>()
+        var title = "正文"; val sb = StringBuilder()
+        fun flush() { val t = sb.toString().trim(); if (t.isNotEmpty() || chapters.isEmpty()) chapters += Chapter(title, t); sb.clear() }
+        for (line in text.lineSequence()) {
+            val trimmed = line.trim()
+            if (trimmed.length in 2..50 && chapterRegex.matches(trimmed) && sb.length > 200) {
+                flush(); title = trimmed
+            } else if (trimmed.length in 2..50 && chapterRegex.matches(trimmed) && chapters.isEmpty() && sb.isBlank()) {
+                title = trimmed
+            } else sb.append(line).append('\n')
+        }
+        flush()
+        // 无章节的长文本按约 12000 字切段，方便续读定位
+        if (chapters.size == 1 && chapters[0].text.length > 20000) {
+            val full = chapters[0].text; val out = mutableListOf<Chapter>(); var i = 0; var n = 1
+            while (i < full.length) {
+                var end = minOf(i + 12000, full.length)
+                if (end < full.length) { val nl = full.lastIndexOf('\n', end); if (nl > i) end = nl }
+                out += Chapter("第 $n 节", full.substring(i, end).trim()); i = end; n++
+            }
+            return out
+        }
+        return chapters
+    }
+
+    // ---------- EPUB ----------
+    fun epubMeta(bytes: ByteArray): EpubMeta = runCatching { parseEpub(bytes).first }
+        .getOrElse { EpubMeta(null, null, null, "jpg") }
+
+    private fun unzip(bytes: ByteArray): Map<String, ByteArray> {
+        val map = LinkedHashMap<String, ByteArray>()
+        ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
+            var e = zip.nextEntry
+            while (e != null) {
+                if (!e.isDirectory) map[e.name.replace('\\','/')] = zip.readBytes()
+                zip.closeEntry(); e = zip.nextEntry
+            }
+        }
+        return map
+    }
+    private fun resolvePath(baseDir: String, href: String): String {
+        val clean = href.substringBefore('#').replace("%20"," ")
+        val parts = mutableListOf<String>()
+        (if (baseDir.isEmpty()) clean else "$baseDir/$clean").split('/').forEach { p ->
+            when (p) { "", "." -> {}; ".." -> if (parts.isNotEmpty()) parts.removeAt(parts.lastIndex); else -> parts += p }
+        }
+        return parts.joinToString("/")
+    }
+    private fun attr(tag: String, name: String): String? =
+        Regex("""$name\s*=\s*["']([^"']*)["']""").find(tag)?.groupValues?.get(1)
+    private fun tagText(xml: String, local: String): String? =
+        Regex("""<(?:\w+:)?$local[^>]*>(.*?)</(?:\w+:)?$local>""", RegexOption.DOT_MATCHES_ALL)
+            .find(xml)?.groupValues?.get(1)?.let { stripHtml(it).trim() }?.takeIf { it.isNotEmpty() }
+
+    fun parseEpub(bytes: ByteArray): Pair<EpubMeta, List<Chapter>> {
+        val files = unzip(bytes)
+        val container = files["META-INF/container.xml"]?.let { decodeText(it) } ?: ""
+        val opfPath = attr(Regex("""<rootfile[^>]*>""").find(container)?.value ?: "", "full-path")
+            ?: files.keys.firstOrNull { it.endsWith(".opf", true) }
+            ?: error("EPUB 缺少 OPF")
+        val opf = decodeText(files[opfPath] ?: error("OPF 不存在"))
+        val opfDir = opfPath.substringBeforeLast('/', "")
+        val title = tagText(opf, "title"); val author = tagText(opf, "creator")
+        // manifest: id -> (href, media-type, properties)
+        val manifest = mutableMapOf<String, Triple<String,String,String>>()
+        Regex("""<item\s[^>]*>""").findAll(opf).forEach { m ->
+            val tag = m.value; val id = attr(tag,"id"); val href = attr(tag,"href")
+            if (id != null && href != null) manifest[id] = Triple(
+                resolvePath(opfDir, href), attr(tag,"media-type") ?: "", attr(tag,"properties") ?: "")
+        }
+        // 封面：properties=cover-image，或 meta name=cover，或 id/href 含 cover 的图片
+        var coverId = manifest.entries.firstOrNull { it.value.third.contains("cover-image") }?.key
+        if (coverId == null) {
+            val meta = Regex("""<meta[^>]*name\s*=\s*["']cover["'][^>]*>""").find(opf)?.value
+            if (meta != null) coverId = attr(meta, "content")
+        }
+        if (coverId == null) coverId = manifest.entries.firstOrNull {
+            it.value.second.startsWith("image/") && (it.key.contains("cover",true) || it.value.first.contains("cover",true)) }?.key
+        val coverPath = coverId?.let { manifest[it]?.first }
+        val coverBytes = coverPath?.let { files[it] }
+        val coverExt = coverPath?.substringAfterLast('.', "jpg")?.lowercase()?.takeIf { it in listOf("jpg","jpeg","png","webp","gif") } ?: "jpg"
+        // toc 标题：nav.xhtml / toc.ncx 中 href -> 文本
+        val tocTitles = mutableMapOf<String,String>()
+        manifest.values.filter { it.first.endsWith(".ncx",true) || it.third.contains("nav") }.forEach { (path,_,_) ->
+            val xml = files[path]?.let { decodeText(it) } ?: return@forEach
+            val dir = path.substringBeforeLast('/', "")
+            Regex("""<a\s[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL)
+                .findAll(xml).forEach { m -> tocTitles[resolvePath(dir, m.groupValues[1])] = stripHtml(m.groupValues[2]).trim() }
+            Regex("""<content\s[^>]*src\s*=\s*["']([^"']+)["']""").findAll(xml).forEach { /* ncx 顺序标题在 text 节点，简化处理 */ }
+            Regex("""<navPoint.*?</navPoint>""", RegexOption.DOT_MATCHES_ALL).findAll(xml).forEach { m ->
+                val src = Regex("""<content\s[^>]*src\s*=\s*["']([^"']+)["']""").find(m.value)?.groupValues?.get(1)
+                val label = tagText(m.value, "text")
+                if (src != null && label != null) tocTitles[resolvePath(dir, src)] = label
+            }
+        }
+        // spine 顺序正文
+        val spine = Regex("""<itemref\s[^>]*>""").findAll(opf)
+            .mapNotNull { attr(it.value, "idref") }.toList()
+        val chapters = mutableListOf<Chapter>()
+        for (idref in spine) {
+            val item = manifest[idref] ?: continue
+            if (!item.second.contains("html") && !item.first.endsWith(".xhtml",true) && !item.first.endsWith(".html",true)) continue
+            val html = files[item.first]?.let { decodeText(it) } ?: continue
+            val text = htmlToText(html)
+            if (text.isBlank()) continue
+            val heading = Regex("""<h[1-3][^>]*>(.*?)</h[1-3]>""", RegexOption.DOT_MATCHES_ALL)
+                .find(html)?.groupValues?.get(1)?.let { stripHtml(it).trim() }
+            chapters += Chapter(tocTitles[item.first]?.takeIf { it.isNotEmpty() }
+                ?: heading?.takeIf { it.isNotEmpty() } ?: "第 ${chapters.size+1} 章", text)
+        }
+        if (chapters.isEmpty()) error("EPUB 无正文")
+        return EpubMeta(title, author, coverBytes, coverExt) to chapters
+    }
+    fun stripHtml(s: String): String = decodeEntities(s.replace(Regex("<[^>]+>"), ""))
+    fun htmlToText(html: String): String {
+        var s = html
+        s = s.replace(Regex("""(?is)<(script|style|head)[^>]*>.*?</\1>"""), "")
+        s = s.replace(Regex("""(?i)<br\s*/?>"""), "\n")
+        s = s.replace(Regex("""(?i)</(p|div|h[1-6]|li|tr|blockquote)>"""), "\n\n")
+        s = s.replace(Regex("<[^>]+>"), "")
+        s = decodeEntities(s)
+        return s.lines().map { it.trim() }.joinToString("\n")
+            .replace(Regex("\n{3,}"), "\n\n").trim()
+    }
+    private fun decodeEntities(s: String): String {
+        var out = s.replace("&nbsp;"," ").replace("&lt;","<").replace("&gt;",">")
+            .replace("&quot;","\"").replace("&apos;","'").replace("&#39;","'")
+        out = Regex("""&#(\d+);""").replace(out) { m ->
+            m.groupValues[1].toIntOrNull()?.toChar()?.toString() ?: m.value }
+        out = Regex("""&#x([0-9a-fA-F]+);""").replace(out) { m ->
+            m.groupValues[1].toIntOrNull(16)?.toChar()?.toString() ?: m.value }
+        return out.replace("&amp;","&")
+    }
+}

@@ -1,0 +1,9 @@
+[package]
+name = "dastan-core"
+version = "0.1.0"
+edition = "2021"
+[lib]
+name = "dastan_core"
+crate-type = ["cdylib", "staticlib"]
+[dependencies]
+jni = "0.21"
