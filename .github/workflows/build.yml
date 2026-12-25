@@ -1,0 +1,46 @@
+name: Build Dastan APK
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Decode icon assets (base64 in repo)
+        run: |
+          for f in assets-base64/*.b64; do
+            rel=$(basename "$f" .b64 | sed 's/__/\//g')
+            mkdir -p "app/src/main/res/$(dirname "$rel")"
+            base64 -d "$f" > "app/src/main/res/$rel"
+          done
+          ls -R app/src/main/res/mipmap-xxxhdpi app/src/main/res/drawable-nodpi
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+      - name: Build debug APK
+        run: gradle assembleDebug --stacktrace
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dastan-debug-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Publish APK to GitHub Release v0.2.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp app/build/outputs/apk/debug/app-debug.apk dastan-v0.2.0.apk
+          gh release create v0.2.0 dastan-v0.2.0.apk --title "达斯坦 v0.2.0" --notes "功能版：TXT/EPUB真解析、目录书签、备份含原文件、DASTAN图标。UI待后续。" || \
+          gh release upload v0.2.0 dastan-v0.2.0.apk --clobber
