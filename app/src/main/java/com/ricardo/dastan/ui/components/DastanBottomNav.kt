@@ -48,7 +48,6 @@ private val navItems = listOf(
 )
 
 /** 深色墨滴（浅色乳白磨砂底上，深色模式也保持浅磨砂底 + 深墨）。 */
-private val InkColor = Color(0xFF2B2620)
 
 /**
  * 底部胶囊导航：居中悬浮、浅色乳白磨砂玻璃，只画中间胶囊不画整条底栏。
@@ -80,7 +79,9 @@ fun DastanBottomNav(
                 modifier = Modifier.width(capsuleWidth).height(56.dp)
                     .frostedGlass(RoundedCornerShape(50), elevation = 12.dp),
             ) {
-                // 墨滴层（图标之下）
+                // 墨滴层（图标之下）；墨色跟随系统深浅色，先捕获再进 Canvas
+                val inkColor = FrostedGlass.ink
+                val onInkColor = FrostedGlass.onInk
                 Canvas(Modifier.fillMaxSize()) {
                     val pad = 6.dp.toPx()
                     val slotW = (size.width - pad * 2) / navItems.size
@@ -111,7 +112,7 @@ fun DastanBottomNav(
                             cubicTo(midX, cy + neck, midX, cy + neck, x1, cy + r1 * 0.86f)
                             close()
                         }
-                        drawPath(bridge, InkColor)
+                        drawPath(bridge, inkColor)
                     }
                     // 再画墨滴本体（横向轻微拉伸，流动感）
                     for (i in navItems.indices) {
@@ -120,7 +121,7 @@ fun DastanBottomNav(
                         val d = abs(inkPos - i)
                         val stretch = 1f + 0.16f * (1f - d) * if (d > 0.02f) 1f else 0f
                         drawOval(
-                            color = InkColor,
+                            color = inkColor,
                             topLeft = Offset(centerX(i) - r * stretch, cy - r),
                             size = Size(r * 2 * stretch, r * 2),
                         )
@@ -132,7 +133,7 @@ fun DastanBottomNav(
                 ) {
                     navItems.forEachIndexed { index, item ->
                         val selected = current == index
-                        // 图标颜色跟随墨滴：墨滴盖到哪格，哪格图标变乳白
+                        // 图标颜色跟随墨滴：墨滴盖到哪格，哪格图标与墨滴反色
                         val inked = inkPos.roundToInt() == index
                         Box(
                             Modifier
@@ -148,7 +149,7 @@ fun DastanBottomNav(
                             Icon(
                                 item.icon,
                                 contentDescription = item.label,
-                                tint = if (inked) Color(0xFFFBF7EE) else FrostedGlass.onGlassMuted,
+                                tint = if (inked) onInkColor else FrostedGlass.onGlassMuted,
                                 modifier = Modifier.size(22.dp),
                             )
                         }
