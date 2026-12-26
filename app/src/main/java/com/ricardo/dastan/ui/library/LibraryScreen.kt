@@ -9,6 +9,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -41,7 +42,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.ContentScale
@@ -92,7 +92,7 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
             }
     }.let { if (sortByRecent) it.sortedByDescending { b -> b.lastReadAt } else it.sortedBy { b -> b.title } }
 
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val dark = isSystemInDarkTheme() // 暖白/深色跟随系统，封面不变色
     val pageBg = if (dark) Color(0xFF161311) else Color(0xFFFAF6EE)
     val ink = if (dark) Color(0xFFEDE6DA) else Color(0xFF2B2620)
     val muted = ink.copy(alpha = 0.55f)
@@ -271,7 +271,7 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
                             .roundToInt().coerceIn(0, shown.lastIndex)
                         goTo(target)
                     },
-                    onSelect = { goTo(it) },
+                    onSelect = { if (it == selectedIndex && abs(pos.value - it) < 0.05f) onOpen(shown[it]) else goTo(it) },
                 )
                 // 选中书信息 + 上下册 + 确认进入
                 selected?.let { b ->
@@ -415,14 +415,14 @@ private fun Shelf3D(
                 val delta = index - pos
                 if (abs(delta) > 3.2f) return@forEachIndexed
                 val ad = abs(delta)
-                val scale = 1f - 0.13f * ad
+                val scale = 1f - 0.15f * ad
                 val thickness = 12f + (abs(b.title.hashCode()) % 14) // 书脊厚度错落
                 Box(
                     Modifier
                         .zIndex(10f - ad)
                         .offset(
                             x = centerX - 66.dp + slotDp * delta,
-                            y = (-18).dp + (ad * 10).dp,
+                            y = (-22).dp + (ad * ad * 9).dp,
                         )
                         .graphicsLayer {
                             rotationY = (-30f * delta).coerceIn(-42f, 42f)
@@ -464,8 +464,17 @@ private fun Shelf3D(
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
-                        // 封面（真实封面图，无图用色块+书名）
+                        // 封面（真实封面图，无图用色块+书名，不变色）
                         Cover(b, Modifier.width(118.dp).height(176.dp))
+                        // 纸边（厚度侧面，奶白带页纹）
+                        Canvas(Modifier.width(6.dp).height(176.dp)) {
+                            drawRect(Color(0xFFF3EBD8))
+                            var yy = 4f
+                            while (yy < size.height) {
+                                drawLine(Color(0xFFD8CBB2), Offset(0f, yy), Offset(size.width, yy), 1f)
+                                yy += 5f
+                            }
+                        }
                     }
                 }
             }

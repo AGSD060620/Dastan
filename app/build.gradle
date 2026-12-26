@@ -19,8 +19,8 @@ android {
         applicationId = "com.ricardo.dastan"
         minSdk = 24
         targetSdk = 36
-    versionCode 13
-    versionName "0.4.3"
+    versionCode 14
+    versionName "0.4.4"
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
