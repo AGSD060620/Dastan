@@ -158,7 +158,8 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
 
     toDelete?.let { b ->
         AlertDialog(
-            onDismissRequest = { toDelete = null },
+            containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, 
+onDismissRequest = { toDelete = null },
             title = { Text("删除《${b.title}》？") },
             text = { Text("会同时删除应用内的书籍文件、封面和书签。") },
             confirmButton = { TextButton(onClick = { onDelete(b); toDelete = null }) { Text("删除") } },

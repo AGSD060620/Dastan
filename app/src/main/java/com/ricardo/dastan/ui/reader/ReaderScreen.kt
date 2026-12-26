@@ -79,6 +79,8 @@ import com.ricardo.dastan.data.*
 import com.ricardo.dastan.ui.profile.formatDuration
 import com.ricardo.dastan.ui.components.FanChapter
 import com.ricardo.dastan.ui.components.FanChapterDrawer
+import com.ricardo.dastan.ui.components.FrostedGlass
+import com.ricardo.dastan.ui.components.frostedGlass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -393,7 +395,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
 
                     // 目录：底部中间进度区域点开的放射式扇形目录（恢复原设计，文字逐行旋转）。
                     if (showToc) {
-                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.56f))
+                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.28f))
                             .clickable { showToc = false }) {
                             FanChapterDrawer(
                                 bookTitle = book.title,
@@ -426,7 +428,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         val totalChars = chs.sumOf { it.text.length }
         val mineBm = bookmarks.filter { it.bookId == book.id }.sortedByDescending { it.createdAt }
         val mineEx = excerpts.filter { it.bookId == book.id }.sortedByDescending { it.createdAt }
-        AlertDialog(onDismissRequest = { showDetail = false }, title = { Text("详情") }, text = {
+        AlertDialog(onDismissRequest = { showDetail = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("详情") }, text = {
             LazyColumn(Modifier.heightIn(max = 560.dp)) {
                 item {
                     Text("《${book.title}》· ${book.author} · ${book.format}", fontWeight = FontWeight.SemiBold)
@@ -483,7 +485,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     minOf(c.text.length, idx + searchQuery.length + 30)).replace("\n", " ")
             }.take(30)
         }
-        AlertDialog(onDismissRequest = { showMore = false }, title = { Text("更多") }, text = {
+        AlertDialog(onDismissRequest = { showMore = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("更多") }, text = {
             Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
                 // 原先常驻在底栏的翻章/详情/读完入口收进“更多”，不删除功能。
                 Text("阅读操作", fontWeight = FontWeight.SemiBold)
@@ -571,7 +573,8 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     }
 }
 
-/** 阅读页底部：返回、可点的进度/目录区域、更多。背景与阅读页一致，不使用卡片。 */
+/** 阅读页底部：返回、可点的进度/目录区域、更多。
+ *  浅色磨砂玻璃悬浮浮层（与系统主题分开控制，夜间阅读也保持浅玻璃+深字）。 */
 @Composable
 private fun ReaderControlBar(
     chapterIndex: Int,
@@ -587,47 +590,47 @@ private fun ReaderControlBar(
     onMore: () -> Unit,
     onToggleToc: () -> Unit,
 ) {
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .background(bg)
-            .navigationBarsPadding()
+    val glassFg = FrostedGlass.onGlass
+    Box(
+        Modifier.fillMaxWidth().navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(0.5.dp).background(fg.copy(alpha = 0.07f)))
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+            Modifier.fillMaxWidth()
+                .frostedGlass(RoundedCornerShape(26.dp), elevation = 12.dp)
+                .padding(horizontal = 4.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = fg.copy(alpha = 0.72f))
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = glassFg.copy(alpha = 0.78f))
             }
             Column(
                 Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .clickable { onToggleToc() }
                     .padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalArrangement = Arrangement.Center,
             ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${chapterIndex + 1} / $total · ${(progress.coerceIn(0f, 1f) * 100).toInt()}%", color = fg.copy(alpha = 0.72f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("${chapterIndex + 1} / $total · ${(progress.coerceIn(0f, 1f) * 100).toInt()}%", color = glassFg.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     Spacer(Modifier.weight(1f))
                     if (showTimeBattery) {
-                        Text("$clock · $battery%", color = fg.copy(alpha = 0.32f), fontSize = 10.sp)
+                        Text("$clock · $battery%", color = FrostedGlass.onGlassMuted, fontSize = 10.sp)
                         Spacer(Modifier.width(10.dp))
                     }
                 }
                 Spacer(Modifier.height(7.dp))
-                Box(Modifier.fillMaxWidth().height(2.5.dp).clip(CircleShape).background(fg.copy(alpha = 0.12f))) {
+                Box(Modifier.fillMaxWidth().height(2.5.dp).clip(CircleShape).background(glassFg.copy(alpha = 0.14f))) {
                     val fraction = progress.coerceIn(0f, 1f)
                     if (fraction > 0f) {
-                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(accent))
+                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(FrostedGlass.accent))
                     }
                 }
             }
             IconButton(onClick = onMore) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = fg.copy(alpha = 0.72f))
+                Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = glassFg.copy(alpha = 0.78f))
             }
         }
     }

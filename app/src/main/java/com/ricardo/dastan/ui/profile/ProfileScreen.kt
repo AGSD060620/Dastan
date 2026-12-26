@@ -190,7 +190,8 @@ fun ProfileScreen(
 
     if (editProfile) {
         AlertDialog(
-            onDismissRequest = { editProfile = false },
+            containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, 
+onDismissRequest = { editProfile = false },
             title = { Text("个人资料", fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
@@ -224,7 +225,7 @@ fun ProfileScreen(
     }
 
     if (showMedals) {
-        AlertDialog(onDismissRequest = { showMedals = false }, title = { Text("成就") }, text = {
+        AlertDialog(containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, onDismissRequest = { showMedals = false }, title = { Text("成就") }, text = {
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 item {
                     Text(
@@ -250,7 +251,7 @@ fun ProfileScreen(
     }
 
     if (showExcerpts) {
-        AlertDialog(onDismissRequest = { showExcerpts = false }, title = { Text("摘抄") }, text = {
+        AlertDialog(containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, onDismissRequest = { showExcerpts = false }, title = { Text("摘抄") }, text = {
             if (excerpts.isEmpty()) Text("还没有摘抄。阅读时长按选中文字，点「摘抄」保存。")
             else LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 items(excerpts.sortedByDescending { it.createdAt }, key = { it.id }) { e ->
@@ -273,7 +274,7 @@ fun ProfileScreen(
     }
 
     if (showFinished) {
-        AlertDialog(onDismissRequest = { showFinished = false }, title = { Text("读过的书") }, text = {
+        AlertDialog(containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, onDismissRequest = { showFinished = false }, title = { Text("读过的书") }, text = {
             if (finishedBooks.isEmpty()) Text("还没有读完的书。读到 100% 或在阅读页“更多”里标记读完。")
             else LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 items(finishedBooks, key = { it.id }) { b ->

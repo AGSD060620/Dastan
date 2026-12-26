@@ -26,7 +26,7 @@ import kotlin.math.*
 
 /**
  * 目录转盘（依布拉音 2026-12-26）：缩小半圆从左侧弹出，章节沿半圆弧排列，
- * 上下拖动转动转盘选章，点击章节跳转，当前章淡紫高亮。
+ * 上下拖动转动转盘选章，点击章节跳转，当前章淡紫高亮。背景为浅色半透明磨砂玻璃（与系统主题无关），扇形结构与放射旋转不变。
  */
 data class FanChapter(val title: String, val selected: Boolean = false)
 
@@ -55,15 +55,15 @@ fun FanChapterDrawer(bookTitle: String, chapters: List<FanChapter>,
             Canvas(Modifier.fillMaxSize()) {
                 val r = size.height / 2f
                 val c = Offset(0f, size.height / 2f)
-                drawCircle(Color(0xFF211D1B), radius = r, center = c)
-                drawCircle(Color(0xFF3A332E), radius = r, center = c, style = Stroke(2f))
-                drawCircle(Color(0xFF2B2521), radius = r * 0.72f, center = c, style = Stroke(1.5f))
-                drawCircle(Color(0xFFD8B9E8), radius = 5f, center = Offset(r * 0.72f, c.y))
+                drawCircle(Color(0xE8FBF7EE), radius = r, center = c)
+                drawCircle(Color.White.copy(alpha = 0.9f), radius = r - 1f, center = c, style = Stroke(2f))
+                drawCircle(Color(0xFFE3D9C6).copy(alpha = 0.8f), radius = r * 0.72f, center = c, style = Stroke(1.5f))
+                drawCircle(FrostedGlass.accent, radius = 5f, center = Offset(r * 0.72f, c.y))
             }
             // 标题（不旋转）
             Column(Modifier.padding(start = 20.dp, top = 54.dp)) {
-                Text("目录", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE9E2D9))
-                Text(bookTitle, fontSize = 13.sp, color = Color(0xFFD7D0CB), maxLines = 1,
+                Text("目录", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = FrostedGlass.onGlass)
+                Text(bookTitle, fontSize = 13.sp, color = FrostedGlass.onGlassMuted, maxLines = 1,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.width(150.dp))
             }
             // 章节沿半圆弧排列
@@ -84,22 +84,22 @@ fun FanChapterDrawer(bookTitle: String, chapters: List<FanChapter>,
                         .width(190.dp)
                         .graphicsLayer { rotationZ = delta * stepDeg; this.alpha = alpha }
                         .clip(CircleShape)
-                        .background(if (isCenter) Color(0xFF332A38) else Color.Transparent)
+                        .background(if (isCenter) FrostedGlass.selectedContainer else Color.Transparent)
                         .clickable { onChapterClick(index) }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(if (chapter.selected) "●" else "○",
-                        color = if (chapter.selected) Color(0xFFD8B9E8) else Color(0xFFD8D0C8),
+                        color = if (chapter.selected) FrostedGlass.selectedContent else FrostedGlass.onGlassMuted,
                         fontSize = 12.sp)
                     Spacer(Modifier.width(8.dp))
                     Text(chapter.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (chapter.selected || isCenter) FontWeight.Bold else FontWeight.Normal,
-                        color = if (chapter.selected) Color(0xFFD8B9E8) else Color(0xFFE9E2D9),
+                        color = if (chapter.selected) FrostedGlass.selectedContent else FrostedGlass.onGlass,
                         fontSize = if (isCenter) 17.sp else 15.sp)
                 }
             }
-            Text("上下拖动转盘 · 点章跳转", fontSize = 11.sp, color = Color(0xFF9A9188),
+            Text("上下拖动转盘 · 点章跳转", fontSize = 11.sp, color = FrostedGlass.onGlassMuted,
                 modifier = Modifier.align(Alignment.BottomStart).padding(start = 20.dp, bottom = 46.dp))
         }
     }

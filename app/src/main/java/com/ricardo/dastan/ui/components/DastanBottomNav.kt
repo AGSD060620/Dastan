@@ -1,6 +1,5 @@
 package com.ricardo.dastan.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -19,14 +18,11 @@ import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -52,20 +48,13 @@ fun DastanBottomNav(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     BoxWithConstraints(modifier.fillMaxWidth()) {
         val capsuleWidth = (maxWidth * 0.38f).coerceIn(156.dp, 196.dp)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            Surface(
-                modifier = Modifier.width(capsuleWidth).height(56.dp),
-                shape = RoundedCornerShape(50),
-                color = if (dark) Color(0xFF0D0D0D) else MaterialTheme.colorScheme.surfaceContainerHigh,
-                border = BorderStroke(
-                    1.dp,
-                    if (dark) Color.White.copy(alpha = 0.07f) else Color.Black.copy(alpha = 0.06f),
-                ),
-                shadowElevation = 0.dp,
-                tonalElevation = 0.dp,
+            // 浅色磨砂玻璃胶囊：与系统主题分开控制，深色模式下也保持浅玻璃。
+            Box(
+                modifier = Modifier.width(capsuleWidth).height(56.dp)
+                    .frostedGlass(RoundedCornerShape(50), elevation = 12.dp),
             ) {
                 Row(
                     Modifier.fillMaxSize().padding(horizontal = 6.dp),
@@ -89,7 +78,7 @@ fun DastanBottomNav(
                                     .size(38.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                        if (selected) FrostedGlass.selectedContainer
                                         else Color.Transparent
                                     ),
                                 contentAlignment = Alignment.Center,
@@ -97,8 +86,8 @@ fun DastanBottomNav(
                                 Icon(
                                     item.icon,
                                     contentDescription = item.label,
-                                    tint = if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.52f),
+                                    tint = if (selected) FrostedGlass.selectedContent
+                                    else FrostedGlass.onGlassMuted,
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
