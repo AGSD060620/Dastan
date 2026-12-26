@@ -191,7 +191,7 @@ fun ProfileScreen(
     if (editProfile) {
         AlertDialog(
             containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, 
-onDismissRequest = { editProfile = false },
+onDismissRequest = { editProfile = false },
             title = { Text("个人资料", fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
