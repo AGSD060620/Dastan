@@ -27,6 +27,8 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.14.3'
+      - name: Unit tests
+        run: gradle testDebugUnitTest --stacktrace
       - name: Build debug APK
         run: gradle assembleDebug --stacktrace
       - name: Upload APK artifact
@@ -35,10 +37,14 @@ jobs:
           name: Dastan-debug-apk
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
-      - name: Publish APK to GitHub Release v0.2.0
+      - name: Publish APK to GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp app/build/outputs/apk/debug/app-debug.apk dastan-v0.2.0.apk
-          gh release create v0.2.0 dastan-v0.2.0.apk --title "达斯坦 v0.2.0" --notes "功能版：TXT/EPUB真解析、目录书签、备份含原文件、DASTAN图标。UI待后续。" || \
-          gh release upload v0.2.0 dastan-v0.2.0.apk --clobber
+          VERSION=$(sed -n 's/.*versionName[[:space:]]*=\{0,1\}[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle | head -n 1)
+          test -n "$VERSION"
+          TAG="v$VERSION"
+          APK="dastan-v$VERSION.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK"
+          gh release create "$TAG" "$APK" --title "达斯坦 v$VERSION" --notes "功能版：TXT/EPUB真解析、目录书签、备份含原文件、DASTAN图标。UI待后续。" || \
+          gh release upload "$TAG" "$APK" --clobber
