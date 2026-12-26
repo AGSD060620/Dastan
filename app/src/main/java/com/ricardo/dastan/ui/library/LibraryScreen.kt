@@ -9,25 +9,22 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Search
-import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material.icons.outlined.ViewModule
 import androidx.compose.material3.*
@@ -37,10 +34,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
@@ -57,47 +56,41 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ricardo.dastan.data.Book
 import com.ricardo.dastan.ui.components.FrostedGlass
+import com.ricardo.dastan.ui.theme.DastanPalette
 import kotlinx.coroutines.launch
 import java.io.File
 import kotlin.math.abs
+import kotlin.math.cos
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
- * 藏书（第二页重设计）：暖白极简图书馆。
- * 标题藏书 / PERSONAL ARCHIVE、搜索与历史、COLLECTION / REGION 筛选排序，
- * 中部 Canvas 立体书架（真实封面、书脊厚度、透视错落、拖动惯性、点击选中），
- * 下方选中书信息与确认进入阅读（点书不误触打开）。
- * 注：book3d / Filament 仍是接口占位，未接入；此处为现有架构的 Canvas 立体实现，非真 3D 引擎。
- * 保留添加、删除、搜索、分类（格式/状态）、排序、详情状态与原有数据。
+ * 藏书（第二页，v0.4.5）：扇形转盘书架。
+ * 依布拉音 2026-12-26：删掉 COLLECTION/REGION 筛选行和底部进入阅读/上下册/删除按钮，
+ * 书沿扇面散开、拖动转动转盘选书，点击书直接进入阅读，长按书删除。
+ * 颜色统一暖白 + 深灰 + 淡紫（DastanPalette），深色模式同色系暖深灰。
+ * 保留搜索、搜索历史、添加、列表模式与原有数据；搜索真实影响转盘展示。
  */
 @Composable
 fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Unit, onDelete: (Book) -> Unit) {
     val context = LocalContext.current
     var query by remember { mutableStateOf("") }
     var listMode by remember { mutableStateOf(false) }
-    var sortByRecent by remember { mutableStateOf(true) }
-    var formatFilter by remember { mutableStateOf("全部") }   // 全部 / TXT / EPUB
-    var statusFilter by remember { mutableStateOf("全部") }   // 全部 / 在读 / 读完
     var toDelete by remember { mutableStateOf<Book?>(null) }
     var showHistory by remember { mutableStateOf(false) }
     var history by remember { mutableStateOf(loadHistory(context)) }
 
     val shown = books.filter { b ->
-        (query.isBlank() || b.title.contains(query, true) || b.author.contains(query, true)) &&
-            (formatFilter == "全部" || b.format.equals(formatFilter, true)) &&
-            when (statusFilter) {
-                "在读" -> !b.finished && b.progress > 0f
-                "读完" -> b.finished
-                else -> true
-            }
-    }.let { if (sortByRecent) it.sortedByDescending { b -> b.lastReadAt } else it.sortedBy { b -> b.title } }
+        query.isBlank() || b.title.contains(query, true) || b.author.contains(query, true)
+    }.sortedByDescending { it.lastReadAt }
 
-    val dark = isSystemInDarkTheme() // 暖白/深色跟随系统，封面不变色
-    val pageBg = if (dark) Color(0xFF161311) else Color(0xFFFAF6EE)
-    val ink = if (dark) Color(0xFFEDE6DA) else Color(0xFF2B2620)
-    val muted = ink.copy(alpha = 0.55f)
+    val dark = isSystemInDarkTheme()
+    val pageBg = if (dark) DastanPalette.DarkBg else DastanPalette.WarmWhite
+    val ink = if (dark) DastanPalette.DarkInk else DastanPalette.Ink
+    val muted = if (dark) DastanPalette.DarkMuted else DastanPalette.Muted
+    val surface = if (dark) DastanPalette.DarkSurface else DastanPalette.WarmSurface
 
-    // 书架连续位置（拖动/惯性），选中 = 最近整数
+    // 转盘连续位置（拖动/惯性），选中 = 最近整数
     val pos = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
     LaunchedEffect(shown.map { it.id }) {
@@ -139,7 +132,7 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
             IconButton(onClick = { listMode = !listMode }) {
                 Icon(
                     if (listMode) Icons.Outlined.ViewModule else Icons.Outlined.ViewList,
-                    contentDescription = if (listMode) "切换为书架" else "切换为列表",
+                    contentDescription = if (listMode) "切换为转盘书架" else "切换为列表",
                     tint = muted, modifier = Modifier.size(21.dp),
                 )
             }
@@ -152,7 +145,7 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 12.dp)
                 .clip(RoundedCornerShape(50))
-                .background(if (dark) Color(0xFF221E1A) else Color(0xFFF1EADD))
+                .background(surface)
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -164,7 +157,7 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 textStyle = TextStyle(color = ink, fontSize = 14.sp),
-                cursorBrush = SolidColor(FrostedGlass.accent),
+                cursorBrush = SolidColor(DastanPalette.LavenderDeep),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { rememberSearch(query); showHistory = false }),
                 decorationBox = { inner ->
@@ -194,57 +187,19 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
                             selected = query == h,
                             onClick = { query = h; showHistory = false },
                             label = { Text(h, fontSize = 12.sp, maxLines = 1) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = DastanPalette.Lavender.copy(alpha = 0.45f),
+                                selectedLabelColor = DastanPalette.Ink,
+                            ),
                         )
                     }
                 }
             }
         }
 
-        // COLLECTION / REGION：分类筛选与排序，真实影响书架
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Column {
-                Text("COLLECTION", fontSize = 10.sp, letterSpacing = 2.sp, color = muted)
-                Text("${shown.size} / ${books.size} 册", fontSize = 12.sp, color = ink)
-            }
-            Spacer(Modifier.weight(1f))
-            listOf("全部", "TXT", "EPUB").forEach { f ->
-                FilterChip(
-                    selected = formatFilter == f,
-                    onClick = { formatFilter = f },
-                    label = { Text(f, fontSize = 12.sp) },
-                    modifier = Modifier.padding(start = 6.dp),
-                )
-            }
-        }
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = 24.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text("REGION", fontSize = 10.sp, letterSpacing = 2.sp, color = muted)
-            Spacer(Modifier.width(10.dp))
-            listOf("全部", "在读", "读完").forEach { s ->
-                FilterChip(
-                    selected = statusFilter == s,
-                    onClick = { statusFilter = s },
-                    label = { Text(s, fontSize = 12.sp) },
-                    modifier = Modifier.padding(end = 6.dp),
-                )
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = { sortByRecent = !sortByRecent },
-                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 4.dp)) {
-                Icon(Icons.Outlined.Sort, null, tint = muted, modifier = Modifier.size(15.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(if (sortByRecent) "最近阅读" else "书名", fontSize = 12.sp, color = muted)
-            }
-        }
-
         when {
             books.isEmpty() -> EmptyLibrary("还没有藏书。\n点右上角 + 导入 TXT 或 EPUB。", muted)
-            shown.isEmpty() -> EmptyLibrary("没有找到匹配的书。换个搜索或筛选试试。", muted)
+            shown.isEmpty() -> EmptyLibrary("没有找到匹配的书。换个搜索试试。", muted)
             listMode -> LazyColumn(
                 modifier = Modifier.fillMaxWidth().weight(1f),
                 contentPadding = PaddingValues(start = 24.dp, end = 24.dp, top = 8.dp, bottom = 12.dp),
@@ -254,8 +209,8 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
                 }
             }
             else -> {
-                // 立体书架
-                Shelf3D(
+                // 扇形转盘书架：书沿扇面散开，拖动转动，点击书直接进入阅读，长按删除
+                FanBookshelf(
                     books = shown,
                     pos = pos.value,
                     dark = dark,
@@ -271,12 +226,13 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
                             .roundToInt().coerceIn(0, shown.lastIndex)
                         goTo(target)
                     },
-                    onSelect = { if (it == selectedIndex && abs(pos.value - it) < 0.05f) onOpen(shown[it]) else goTo(it) },
+                    onTapBook = { onOpen(shown[it]) },
+                    onLongPressBook = { toDelete = shown[it] },
                 )
-                // 选中书信息 + 上下册 + 确认进入
+                // 选中书信息（无按钮：点书即读）
                 selected?.let { b ->
                     Column(
-                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 10.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -299,43 +255,11 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
                             },
                         ).joinToString(" · ")
                         Text(meta, fontSize = 12.sp, color = muted, modifier = Modifier.padding(top = 3.dp))
-                        Row(
-                            Modifier.padding(top = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            IconButton(
-                                onClick = { goTo(selectedIndex - 1) },
-                                enabled = selectedIndex > 0,
-                                modifier = Modifier.size(40.dp).clip(CircleShape)
-                                    .background(if (dark) Color(0xFF221E1A) else Color(0xFFF1EADD)),
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "上一册", tint = ink,
-                                    modifier = Modifier.size(18.dp))
-                            }
-                            Button(
-                                onClick = { onOpen(b) },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (dark) Color(0xFFEDE6DA) else Color(0xFF2B2620),
-                                    contentColor = if (dark) Color(0xFF2B2620) else Color(0xFFFAF6EE),
-                                ),
-                                shape = RoundedCornerShape(50),
-                                contentPadding = PaddingValues(horizontal = 30.dp, vertical = 12.dp),
-                            ) { Text("进入阅读", fontSize = 14.sp) }
-                            IconButton(
-                                onClick = { goTo(selectedIndex + 1) },
-                                enabled = selectedIndex < shown.lastIndex,
-                                modifier = Modifier.size(40.dp).clip(CircleShape)
-                                    .background(if (dark) Color(0xFF221E1A) else Color(0xFFF1EADD)),
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.ArrowForward, "下一册", tint = ink,
-                                    modifier = Modifier.size(18.dp))
-                            }
-                            IconButton(onClick = { toDelete = b }, modifier = Modifier.size(40.dp)) {
-                                Icon(Icons.Outlined.Delete, "删除《${b.title}》",
-                                    tint = muted, modifier = Modifier.size(18.dp))
-                            }
-                        }
+                        Text(
+                            "拖动转盘选书 · 点书进入阅读 · 长按删除",
+                            fontSize = 11.sp, color = muted.copy(alpha = 0.75f),
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
                     }
                 }
             }
@@ -357,81 +281,112 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
 }
 
 /**
- * Canvas 立体书架：封面 + 书脊厚度 + 透视旋转 + 高低错落，
- * 拖动浏览带惯性吸附，点击选中突出（不直接打开，防误触）。
+ * 扇形转盘书架：书沿扇面弧线散开（中心书正立最大，两侧按角度倾斜下沉），
+ * 拖动转动转盘带惯性吸附；点击任意一本书直接进入阅读（拖动不误触）；长按删除。
+ * 书体为 Canvas/Compose 立体实现（封面 + 书脊厚度 + 纸边），非 Filament 真 3D。
  */
 @Composable
-private fun Shelf3D(
+private fun FanBookshelf(
     books: List<Book>,
     pos: Float,
     dark: Boolean,
     modifier: Modifier = Modifier,
     onDrag: (deltaPx: Float, slotPx: Float) -> Unit,
     onDragEnd: (velocityPx: Float, slotPx: Float) -> Unit,
-    onSelect: (Int) -> Unit,
+    onTapBook: (Int) -> Unit,
+    onLongPressBook: (Int) -> Unit,
 ) {
     val density = LocalDensity.current
+    val stepDeg = 15f
+    val radiusDp = 380f
     BoxWithConstraints(modifier) {
-        val slotDp = 132.dp
-        val slotPx = with(density) { slotDp.toPx() }
+        val slotPx = with(density) { 104.dp.toPx() }
         val centerX = maxWidth / 2
         val tracker = remember { VelocityTracker() }
-        Box(
-            Modifier.fillMaxSize().pointerInput(books.size) {
-                detectHorizontalDragGestures(
-                    onDragStart = { tracker.resetTracking() },
-                    onDragEnd = {
-                        onDragEnd(tracker.calculateVelocity().x, slotPx)
-                    },
-                    onDragCancel = { onDragEnd(0f, slotPx) },
-                ) { change, dragAmount ->
-                    change.consume()
-                    tracker.addPosition(change.uptimeMillis, change.position)
-                    onDrag(dragAmount, slotPx)
+
+        // 点按位置 -> 最近的书（按扇面横坐标匹配，太远不算点中）
+        fun nearestBook(xPx: Float): Int? {
+            val centerPx = with(density) { centerX.toPx() }
+            var best: Int? = null
+            var bestDist = Float.MAX_VALUE
+            books.forEachIndexed { index, _ ->
+                val delta = index - pos
+                if (abs(delta) > 3.2f) return@forEachIndexed
+                val bx = centerPx + with(density) {
+                    (radiusDp * sin(Math.toRadians((delta * stepDeg).toDouble()))).toFloat().dp.toPx()
                 }
-            },
+                val d = abs(xPx - bx)
+                if (d < bestDist) { bestDist = d; best = index }
+            }
+            return if (bestDist <= with(density) { 96.dp.toPx() }) best else null
+        }
+
+        Box(
+            Modifier.fillMaxSize()
+                .pointerInput(books.size) {
+                    detectTapGestures(
+                        onTap = { offset -> nearestBook(offset.x)?.let(onTapBook) },
+                        onLongPress = { offset -> nearestBook(offset.x)?.let(onLongPressBook) },
+                    )
+                }
+                .pointerInput(books.size) {
+                    detectHorizontalDragGestures(
+                        onDragStart = { tracker.resetTracking() },
+                        onDragEnd = { onDragEnd(tracker.calculateVelocity().x, slotPx) },
+                        onDragCancel = { onDragEnd(0f, slotPx) },
+                    ) { change, dragAmount ->
+                        change.consume()
+                        tracker.addPosition(change.uptimeMillis, change.position)
+                        onDrag(dragAmount, slotPx)
+                    }
+                },
             contentAlignment = Alignment.Center,
         ) {
-            // 书架板 + 地面阴影
+            // 扇面弧线轨迹 + 圆心标记（转盘感）
             Canvas(Modifier.fillMaxSize()) {
-                val shelfY = size.height * 0.78f
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        listOf(
-                            if (dark) Color(0xFF3A332B) else Color(0xFFD9C9AE),
-                            if (dark) Color(0xFF241F1A) else Color(0xFFBFA987),
-                        )
-                    ),
-                    topLeft = Offset(size.width * 0.06f, shelfY),
-                    size = androidx.compose.ui.geometry.Size(size.width * 0.88f, 10.dp.toPx()),
+                val r = radiusDp.dp.toPx()
+                val pivot = Offset(size.width / 2f, size.height * 0.30f + r)
+                drawArc(
+                    color = (if (dark) DastanPalette.DarkMuted else DastanPalette.Muted).copy(alpha = 0.35f),
+                    startAngle = -125f, sweepAngle = 70f, useCenter = false,
+                    topLeft = Offset(pivot.x - r, pivot.y - r),
+                    size = Size(r * 2, r * 2),
+                    style = Stroke(width = 1.5f),
                 )
+                drawCircle(
+                    color = DastanPalette.Lavender.copy(alpha = 0.8f),
+                    radius = 4.dp.toPx(),
+                    center = Offset(size.width / 2f, size.height * 0.30f),
+                )
+                // 地面阴影
                 drawOval(
-                    color = Color.Black.copy(alpha = if (dark) 0.35f else 0.14f),
-                    topLeft = Offset(size.width * 0.30f, shelfY + 14.dp.toPx()),
-                    size = androidx.compose.ui.geometry.Size(size.width * 0.40f, 16.dp.toPx()),
+                    color = Color.Black.copy(alpha = if (dark) 0.35f else 0.12f),
+                    topLeft = Offset(size.width * 0.32f, size.height * 0.86f),
+                    size = Size(size.width * 0.36f, 14.dp.toPx()),
                 )
             }
             books.forEachIndexed { index, b ->
                 val delta = index - pos
                 if (abs(delta) > 3.2f) return@forEachIndexed
                 val ad = abs(delta)
-                val scale = 1f - 0.15f * ad
+                val angleRad = Math.toRadians((delta * stepDeg).toDouble())
+                val xDp = (radiusDp * sin(angleRad)).toFloat()
+                val yDp = (radiusDp * (1 - cos(angleRad))).toFloat()
+                val scale = 1f - 0.09f * ad
                 val thickness = 12f + (abs(b.title.hashCode()) % 14) // 书脊厚度错落
                 Box(
                     Modifier
                         .zIndex(10f - ad)
                         .offset(
-                            x = centerX - 66.dp + slotDp * delta,
-                            y = (-22).dp + (ad * ad * 9).dp,
+                            x = centerX - 76.dp + xDp.dp,
+                            y = (-58).dp + yDp.dp,
                         )
                         .graphicsLayer {
-                            rotationY = (-30f * delta).coerceIn(-42f, 42f)
+                            rotationZ = delta * stepDeg * 0.85f
                             scaleX = scale
                             scaleY = scale
-                            alpha = (1f - 0.18f * ad).coerceIn(0.35f, 1f)
-                            cameraDistance = 14f * density.density
-                        }
-                        .clickable { onSelect(index) },
+                            alpha = (1f - 0.16f * ad).coerceIn(0.35f, 1f)
+                        },
                 ) {
                     Row(
                         Modifier.shadow(
@@ -442,7 +397,7 @@ private fun Shelf3D(
                     ) {
                         // 书脊（厚度面）
                         Box(
-                            Modifier.width(thickness.dp).height(176.dp)
+                            Modifier.width(thickness.dp).height(196.dp)
                                 .clip(RoundedCornerShape(topStart = 3.dp, bottomStart = 3.dp))
                                 .background(
                                     Brush.horizontalGradient(
@@ -456,18 +411,18 @@ private fun Shelf3D(
                         ) {
                             Text(
                                 b.title.take(8),
-                                color = Color(0xFFF7F0E1).copy(alpha = 0.9f),
+                                color = DastanPalette.WarmWhite.copy(alpha = 0.9f),
                                 fontSize = 9.sp,
                                 maxLines = 1,
                                 modifier = Modifier.graphicsLayer { rotationZ = -90f }
-                                    .width(150.dp),
+                                    .width(170.dp),
                                 overflow = TextOverflow.Ellipsis,
                             )
                         }
                         // 封面（真实封面图，无图用色块+书名，不变色）
-                        Cover(b, Modifier.width(118.dp).height(176.dp))
+                        Cover(b, Modifier.width(132.dp).height(196.dp))
                         // 纸边（厚度侧面，奶白带页纹）
-                        Canvas(Modifier.width(6.dp).height(176.dp)) {
+                        Canvas(Modifier.width(6.dp).height(196.dp)) {
                             drawRect(Color(0xFFF3EBD8))
                             var yy = 4f
                             while (yy < size.height) {
@@ -550,7 +505,7 @@ fun Cover(b: Book, modifier: Modifier = Modifier) {
             Image(bitmap.asImageBitmap(), b.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         } else {
             Text(
-                b.title.take(6), color = Color(0xFFF7F0E1),
+                b.title.take(6), color = DastanPalette.WarmWhite,
                 fontSize = 15.sp, fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Serif,
                 modifier = Modifier.padding(10.dp),

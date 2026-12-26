@@ -175,6 +175,39 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             else scroll.scrollTo(target)
         }
     }
+    // 读完一章自动接下一章（依布拉音 2026-12-26）：
+    // 滚到章末并停留片刻、或在章末继续上滑（短章一屏读完也适用），自动进入下一章；
+    // 最后一章读完自动标记读完。每章只触发一次，进新章后重置。
+    var chapterAdvanced by remember(book.id) { mutableStateOf(false) }
+    var scrolledThisChapter by remember(book.id) { mutableStateOf(false) }
+    var endOverscroll by remember(book.id) { mutableFloatStateOf(0f) }
+    LaunchedEffect(chapterIndex) {
+        chapterAdvanced = false; scrolledThisChapter = false; endOverscroll = 0f
+    }
+    fun advanceChapter() {
+        val chs = chapters ?: return
+        if (chapterAdvanced || showToc || showDetail || showMore) return
+        chapterAdvanced = true
+        save()
+        if (chapterIndex < chs.lastIndex) {
+            chapterIndex++; pendingScroll = 0
+        } else if (!book.finished) {
+            onMarkFinished()
+        }
+    }
+    LaunchedEffect(restored, chapterIndex, chapters) {
+        if (!restored || chapters == null) return@LaunchedEffect
+        var firstValue: Int? = null
+        snapshotFlow { scroll.value to scroll.maxValue }.collectLatest { (value, max) ->
+            if (firstValue == null) firstValue = value
+            if (scroll.isScrollInProgress || value != firstValue) scrolledThisChapter = true
+            // 恢复位置恰在章末时不自动跳章，必须是本章内亲自滚到章末
+            if (scrolledThisChapter && max > 0 && value >= max - 4) {
+                delay(500)
+                if (scroll.value >= scroll.maxValue - 4) advanceChapter()
+            }
+        }
+    }
     // 阅读中滚动时做防抖自动保存，不用等到退出才记录；进程被系统回收也能续读。
     LaunchedEffect(restored, book.id) {
         if (!restored) return@LaunchedEffect
@@ -250,10 +283,17 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
     val night = settings.theme == "夜间"
-    val bg = when (settings.theme) { "夜间" -> Color(0xFF050505); "护眼" -> Color(0xFFE3EBD8); else -> Color(0xFFFAF3E6) }
-    val fg = if (night) Color(0xFFDAD7D1) else Color(0xFF2B2620)
-    val accent = if (night) Color(0xFFC9B8E6) else Color(0xFF6D5292)
-    val panelBg = if (night) Color(0xFF0A0A0A) else bg
+    // 颜色统一（暖白 + 深灰 + 淡紫，DastanPalette）；护眼保留用户自选主题
+    val bg = when (settings.theme) {
+        "夜间" -> com.ricardo.dastan.ui.theme.DastanPalette.DarkBg
+        "护眼" -> Color(0xFFE3EBD8)
+        else -> com.ricardo.dastan.ui.theme.DastanPalette.WarmWhite
+    }
+    val fg = if (night) com.ricardo.dastan.ui.theme.DastanPalette.DarkInk
+             else com.ricardo.dastan.ui.theme.DastanPalette.Ink
+    val accent = if (night) com.ricardo.dastan.ui.theme.DastanPalette.Lavender
+                 else com.ricardo.dastan.ui.theme.DastanPalette.LavenderDeep
+    val panelBg = if (night) com.ricardo.dastan.ui.theme.DastanPalette.DarkSurface else bg
     val bgBitmap = remember(settings.bgImagePath) {
         val rel = settings.bgImagePath.substringBefore('#')
         if (rel.isBlank()) null else runCatching {
@@ -271,8 +311,17 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     }
     // 下拉书签：章首继续下拉超过阈值加书签
     var pullAccum by remember { mutableFloatStateOf(0f) }
+    val latestAdvance by rememberUpdatedState { advanceChapter() }
     val pullConnection = remember(settings.pullBookmark) {
         object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                // 已在章末还继续上滑：累积超过阈值自动接下一章（短章 maxValue=0 也适用）
+                if (available.y < 0 && scroll.value >= scroll.maxValue - 4) {
+                    endOverscroll += -available.y
+                    if (endOverscroll > 160f) { endOverscroll = 0f; latestAdvance() }
+                } else if (available.y > 0) endOverscroll = 0f
+                return Offset.Zero
+            }
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 if (settings.pullBookmark && scroll.value == 0 && available.y > 0) {
                     pullAccum += available.y
