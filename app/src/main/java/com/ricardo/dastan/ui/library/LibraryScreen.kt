@@ -3,8 +3,6 @@ package com.ricardo.dastan.ui.library
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -55,7 +53,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ricardo.dastan.data.Book
+import com.ricardo.dastan.ui.components.ArchiveEyebrowHeader
+import com.ricardo.dastan.ui.components.BookStatusBadge
 import com.ricardo.dastan.ui.components.FrostedGlass
+import com.ricardo.dastan.ui.theme.DastanMotion
 import com.ricardo.dastan.ui.theme.DastanPalette
 import kotlinx.coroutines.launch
 import java.io.File
@@ -110,7 +111,7 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
         scope.launch {
             pos.animateTo(
                 index.coerceIn(0, shown.lastIndex).toFloat(),
-                tween(420, easing = CubicBezierEasing(0.22f, 0.61f, 0.21f, 1f)),
+                DastanMotion.tactileSpring(),
             )
         }
     }
@@ -121,11 +122,11 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column(Modifier.weight(1f)) {
-                Text("藏书", fontSize = 30.sp, fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Serif, color = ink)
-                Text("PERSONAL ARCHIVE", fontSize = 10.sp, letterSpacing = 3.sp, color = muted)
-            }
+            ArchiveEyebrowHeader(
+                title = "藏书",
+                count = shown.size,
+                modifier = Modifier.weight(1f),
+            )
             IconButton(onClick = { showHistory = !showHistory }) {
                 Icon(Icons.Outlined.History, "搜索历史", tint = muted, modifier = Modifier.size(21.dp))
             }
@@ -247,7 +248,6 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
                         )
                         val meta = listOfNotNull(
                             b.author.takeIf { it.isNotBlank() },
-                            b.format.takeIf { it.isNotBlank() },
                             when {
                                 b.finished -> "已读完"
                                 b.progress > 0f -> "读到 ${(b.progress.coerceIn(0f, 1f) * 100).toInt()}%"
@@ -255,6 +255,12 @@ fun LibraryScreen(books: List<Book>, onImport: () -> Unit, onOpen: (Book) -> Uni
                             },
                         ).joinToString(" · ")
                         Text(meta, fontSize = 12.sp, color = muted, modifier = Modifier.padding(top = 3.dp))
+                        BookStatusBadge(
+                            format = b.format.ifBlank { "BOOK" },
+                            isFinished = b.finished,
+                            isReading = !b.finished && b.progress > 0f,
+                            modifier = Modifier.padding(top = 7.dp),
+                        )
                         Text(
                             "拖动转盘选书 · 点书进入阅读 · 长按删除",
                             fontSize = 11.sp, color = muted.copy(alpha = 0.75f),
@@ -474,10 +480,19 @@ private fun LibraryListRow(b: Book, ink: Color, muted: Color, onClick: () -> Uni
             Spacer(Modifier.height(4.dp))
             val meta = listOfNotNull(
                 b.author.takeIf { it.isNotBlank() },
-                b.format.takeIf { it.isNotBlank() },
                 if (b.progress > 0f) "${(b.progress.coerceIn(0f, 1f) * 100).toInt()}%" else null,
             ).joinToString(" · ")
-            Text(meta, color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (meta.isNotEmpty()) {
+                    Text(meta, color = muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.width(8.dp))
+                }
+                BookStatusBadge(
+                    format = b.format.ifBlank { "BOOK" },
+                    isFinished = b.finished,
+                    isReading = !b.finished && b.progress > 0f,
+                )
+            }
         }
         IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
             Icon(

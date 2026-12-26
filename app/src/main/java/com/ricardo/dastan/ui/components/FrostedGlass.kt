@@ -130,7 +130,7 @@ object FrostedGlass {
 fun Modifier.frostedGlass(
     shape: Shape,
     elevation: Dp = 10.dp,
-    borderWidth: Dp = 1.dp,
+    borderWidth: Dp = 0.75.dp,
 ): Modifier {
     val shadow = FrostedGlass.shadowColor
     return this

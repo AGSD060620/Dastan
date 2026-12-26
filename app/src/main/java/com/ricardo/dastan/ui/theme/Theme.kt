@@ -97,3 +97,18 @@ private val LightScheme = lightColorScheme(
 @Composable
 fun DastanTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) =
     MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, content = content)
+
+/**
+ * 全局统一动效物理预设（消除书架/扇形转盘/目录抽屉/墨滴导航手感割裂）。
+ */
+object DastanMotion {
+    fun <T> tactileSpring() = androidx.compose.animation.core.spring<T>(
+        dampingRatio = 0.78f,
+        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
+    )
+
+    fun <T> inkSpring() = androidx.compose.animation.core.spring<T>(
+        dampingRatio = 0.68f,
+        stiffness = androidx.compose.animation.core.Spring.StiffnessMedium,
+    )
+}
