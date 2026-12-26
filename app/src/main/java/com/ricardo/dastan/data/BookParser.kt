@@ -37,10 +37,12 @@ object BookParser {
     fun decodeText(bytes: ByteArray): String {
         if (bytes.size >= 3 && bytes[0]==0xEF.toByte() && bytes[1]==0xBB.toByte() && bytes[2]==0xBF.toByte())
             return String(bytes, 3, bytes.size-3, Charsets.UTF_8)
+        // UTF-16 BOM 必须剥离（同 UTF-8 处理），否则解出 U+FEFF 前缀，
+        // 首行章节标题带不可见字符、正则匹配失败（阶段0单测发现）
         if (bytes.size >= 2 && bytes[0]==0xFF.toByte() && bytes[1]==0xFE.toByte())
-            return String(bytes, Charsets.UTF_16LE)
+            return String(bytes, 2, bytes.size-2, Charsets.UTF_16LE)
         if (bytes.size >= 2 && bytes[0]==0xFE.toByte() && bytes[1]==0xFF.toByte())
-            return String(bytes, Charsets.UTF_16BE)
+            return String(bytes, 2, bytes.size-2, Charsets.UTF_16BE)
         // 严格 UTF-8 试解，失败回退 GB18030（兼容 GBK）
         val strict = Charsets.UTF_8.newDecoder()
             .onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT)

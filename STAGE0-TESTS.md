@@ -14,6 +14,11 @@
 ## 阶段0发现并修复的真bug
 ZhConvert 映射表含补充平面字（占两个UTF-16单元），原按Char成对读取导致对齐冲乱，
 書/門/愛/這/裡/麼/髮/頭等常用字繁→简转不了。已改按码点成对，API不变。
+CI真跑30测3失败后修复（未改测试）：
+- TxtParser utf16LeBom/utf16BeBom：decodeText 未剥离UTF-16 BOM，解出U+FEFF前缀，
+  首行章节标题正则匹配失败。已同UTF-8剥离2字节BOM。
+- ZhConvert simplifiedToTraditional：单字表「发」=發，「头发」应为頭髮。
+  已加高频词组优先映射（头发/理发/干杯/面条/公里等），再逐字转换。
 
 ## CI（待父代理浏览器改 workflow，连接器无 workflow 写权限）
 在 Build debug APK 步骤前插入：
