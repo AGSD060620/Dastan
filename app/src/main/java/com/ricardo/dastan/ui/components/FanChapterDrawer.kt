@@ -105,7 +105,7 @@ fun FanChapterDrawer(bookTitle: String, chapters: List<FanChapter>,
                 val xDp = (radiusDp * cos(angleRad)).toFloat()
                 val yDp = (260f + radiusDp * sin(angleRad)).toFloat()
                 val isCenter = abs(delta) < 0.5f
-                val alpha = (1f - abs(delta) / 8f).coerceIn(0.3f, 1f)
+                val alpha = (1f - abs(delta) / 9f).coerceIn(0.38f, 1f)
                 Row(
                     Modifier
                         .offset { IntOffset(with(density) { xDp.dp.roundToPx() },

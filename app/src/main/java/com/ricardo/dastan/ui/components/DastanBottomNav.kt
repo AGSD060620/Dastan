@@ -67,7 +67,7 @@ fun DastanBottomNav(
     val inkPos by animateFloatAsState(
         targetValue = current.toFloat(),
         animationSpec = tween(
-            durationMillis = 480,
+            durationMillis = 420,
             easing = CubicBezierEasing(0.22f, 0.61f, 0.21f, 1f),
         ),
         label = "liquidInk",
@@ -76,8 +76,8 @@ fun DastanBottomNav(
         val capsuleWidth = (maxWidth * 0.38f).coerceIn(156.dp, 196.dp)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(
-                modifier = Modifier.width(capsuleWidth).height(56.dp)
-                    .frostedGlass(RoundedCornerShape(50), elevation = 12.dp),
+                modifier = Modifier.width(capsuleWidth).height(58.dp)
+                    .frostedGlass(RoundedCornerShape(50), elevation = 9.dp),
             ) {
                 // 墨滴层（图标之下）；墨色跟随系统深浅色，先捕获再进 Canvas
                 val inkColor = FrostedGlass.ink
@@ -150,7 +150,7 @@ fun DastanBottomNav(
                                 item.icon,
                                 contentDescription = item.label,
                                 tint = if (inked) onInkColor else FrostedGlass.onGlassMuted,
-                                modifier = Modifier.size(22.dp),
+                                modifier = Modifier.size(23.dp),
                             )
                         }
                     }

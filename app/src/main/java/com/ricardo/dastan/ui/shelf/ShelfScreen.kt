@@ -57,7 +57,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
             Modifier
                 .fillMaxSize()
                 .padding(horizontal = 24.dp)
-                .padding(top = 14.dp, bottom = 6.dp),
+                .padding(top = 14.dp, bottom = 92.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Row(

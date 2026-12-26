@@ -103,7 +103,7 @@ fun DastanTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) =
  */
 object DastanMotion {
     fun <T> tactileSpring() = androidx.compose.animation.core.spring<T>(
-        dampingRatio = 0.78f,
+        dampingRatio = 0.84f,
         stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
     )
 

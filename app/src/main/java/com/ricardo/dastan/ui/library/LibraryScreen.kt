@@ -5,7 +5,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -54,10 +53,9 @@ fun LibraryScreen(
     val context = LocalContext.current
     var toDelete by remember { mutableStateOf<Book?>(null) }
     val shown = books.sortedByDescending { it.lastReadAt }
-    val dark = isSystemInDarkTheme()
-    val pageBg = if (dark) DastanPalette.DarkBg else DastanPalette.WarmWhite
-    val ink = if (dark) DastanPalette.DarkInk else DastanPalette.Ink
-    val muted = if (dark) DastanPalette.DarkMuted else DastanPalette.Muted
+    val pageBg = MaterialTheme.colorScheme.background
+    val ink = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val avatar = remember(settings.avatarPath) {
         val rel = settings.avatarPath.substringBefore('#')
         if (rel.isBlank()) null else runCatching {
@@ -70,7 +68,7 @@ fun LibraryScreen(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 22.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("正在阅读", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = ink,
+            Text("正在阅读", fontSize = 25.sp, lineHeight = 31.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.2.sp, color = ink,
                 modifier = Modifier.weight(1f))
             IconButton(onClick = onImport) {
                 Icon(Icons.Outlined.Add, "导入 TXT / EPUB", tint = ink, modifier = Modifier.size(28.dp))
@@ -91,12 +89,12 @@ fun LibraryScreen(
         } else {
             LazyVerticalGrid(
                 columns = GridCells.Fixed(3),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+                contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 14.dp, bottom = 104.dp),
                 horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalArrangement = Arrangement.spacedBy(22.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
-                items(shown, key = { it.id }) { b ->
+                items(shown, key = { it.id }, contentType = { "book" }) { b ->
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.combinedClickable(
@@ -109,7 +107,7 @@ fun LibraryScreen(
                                 ambientColor = DastanPalette.Ink.copy(alpha = 0.18f),
                                 spotColor = DastanPalette.Ink.copy(alpha = 0.18f)))
                         Spacer(Modifier.height(8.dp))
-                        Text(b.title, color = ink, fontSize = 13.sp, lineHeight = 17.sp,
+                        Text(b.title, color = ink, fontSize = 13.sp, lineHeight = 18.sp, letterSpacing = 0.1.sp,
                             textAlign = TextAlign.Center, maxLines = 2,
                             overflow = TextOverflow.Ellipsis)
                     }

@@ -196,7 +196,7 @@ fun DastanApp() {
             containerColor = MaterialTheme.colorScheme.background,
             snackbarHost = {
                 notice?.let { msg -> Snackbar(
-                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 70.dp),
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 84.dp),
                     shape = RoundedCornerShape(14.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
                     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -205,7 +205,7 @@ fun DastanApp() {
             },
         ) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {
-                Box(Modifier.fillMaxSize().padding(bottom = 88.dp)) {
+                Box(Modifier.fillMaxSize()) {
                     when (tab) {
                     0 -> ShelfScreen(books.maxByOrNull { it.lastReadAt } ?: SAMPLE_BOOK) { openBook(it) }
                     1 -> LibraryScreen(books, settings,

@@ -2,7 +2,8 @@ package com.ricardo.dastan.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -29,13 +30,13 @@ import androidx.compose.ui.unit.dp
 object FrostedGlass {
     /** 当前是否深色模式（系统）。 */
     val dark: Boolean
-        @Composable get() = isSystemInDarkTheme()
+        @Composable get() = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     /** 半透明玻璃底（斜向渐变模拟光线折射）。 */
     val containerBrush: Brush
         @Composable get() = if (dark) Brush.linearGradient(
             colors = listOf(
-                Color(0xF23A342C), // 深暖灰，约 95% 不透明
+                Color(0xE83A342C), // 深暖灰，约 95% 不透明
                 Color(0xE62E2921), // 约 90%
                 Color(0xD924201A), // 约 85%，隐约透出后方
             ),
@@ -43,7 +44,7 @@ object FrostedGlass {
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
         ) else Brush.linearGradient(
             colors = listOf(
-                Color(0xF2FFFFFF), // 乳白，约 95% 不透明
+                Color(0xE8FFFFFF), // 乳白，约 95% 不透明
                 Color(0xE6FBF7EE), // 浅米白，约 90%
                 Color(0xD9F5EFE2), // 米色渐深，约 85%，隐约透出后方
             ),

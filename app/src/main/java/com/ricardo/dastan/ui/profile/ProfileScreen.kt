@@ -383,7 +383,7 @@ private fun ProfileMainPage(
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f),
             fontSize = 11.sp,
             letterSpacing = 0.6.sp,
-            modifier = Modifier.padding(bottom = 26.dp),
+            modifier = Modifier.padding(bottom = 104.dp),
         )
     }
 }
@@ -697,7 +697,7 @@ private fun SettingsPage(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
         ) {
             SectionLabel("外观")
-            SettingSwitch("深色主题", "纯黑沉浸界面；关闭后使用浅色主题", settings.systemTheme) {
+            SettingSwitch("深色主题", "暖深灰沉浸界面；关闭后使用暖白主题", settings.systemTheme) {
                 onSettings(settings.copy(systemTheme = it))
             }
 
