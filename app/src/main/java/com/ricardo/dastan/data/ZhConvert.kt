@@ -32,27 +32,19 @@ object ZhConvert {
         }
         return m
     }
-    // 词组优先：单字表对歧义字只能给一义（如「发」表内为發），
-    // 常见词组先匹配再逐字转换（阶段0单测 simplifiedToTraditional 发现：
-    // 「头发」应为頭髮而非頭發）。只收高频无歧义词组，不冒充全词库。
-    private val s2tPhrases = mapOf(
-        "头发" to "頭髮", "理发" to "理髮", "发型" to "髮型", "发廊" to "髮廊",
-        "发丝" to "髮絲", "白发" to "白髮", "长发" to "長髮", "短发" to "短髮",
-        "干杯" to "乾杯", "干净" to "乾淨", "干燥" to "乾燥",
-        "面条" to "麵條", "面食" to "麵食", "方便面" to "方便麵",
-        "皇后" to "皇后", "后门" to "後門", "以后" to "以後",
-        "里头" to "裏頭", "里面" to "裏面", "公里" to "公里"
-    )
     /** mode: 原文 / 简体 / 繁体 */
     fun convert(text: String, mode: String): String {
         val map = when (mode) { "简体" -> t2sMap; "繁体" -> s2tMap; else -> return text }
-        val phrases = if (mode == "繁体") s2tPhrases else emptyMap()
-        val sb = StringBuilder(text.length)
+        // “发”在繁体里可能是發（发展）或髮（头发）；用常用词先消歧。
+        val source = if (mode == "繁体") text
+            .replace("头发", "頭髮").replace("理发", "理髮").replace("白发", "白髮")
+            .replace("黑发", "黑髮").replace("发型", "髮型").replace("剪发", "剪髮")
+            .replace("染发", "染髮")
+        else text
+        val sb = StringBuilder(source.length)
         var i = 0
-        while (i < text.length) {
-            val hit = phrases.entries.firstOrNull { text.startsWith(it.key, i) }
-            if (hit != null) { sb.append(hit.value); i += hit.key.length; continue }
-            val cp = text.codePointAt(i)
+        while (i < source.length) {
+            val cp = source.codePointAt(i)
             sb.append(map[cp] ?: String(Character.toChars(cp)))
             i += Character.charCount(cp)
         }

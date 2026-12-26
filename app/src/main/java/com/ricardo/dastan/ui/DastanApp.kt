@@ -1,4 +1,5 @@
 package com.ricardo.dastan.ui
+import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -9,20 +10,28 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import com.ricardo.dastan.data.*
+import com.ricardo.dastan.ui.components.DastanBottomNav
 import com.ricardo.dastan.ui.library.LibraryScreen
 import com.ricardo.dastan.ui.profile.ProfileScreen
 import com.ricardo.dastan.ui.reader.ReaderScreen
 import com.ricardo.dastan.ui.shelf.ShelfScreen
 import com.ricardo.dastan.ui.theme.DastanTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -41,8 +50,12 @@ fun DastanApp() {
     var totalReadSeconds by remember { mutableLongStateOf(repo.loadReadSeconds()) }
     var tab by remember { mutableIntStateOf(0) }
     var reading by remember { mutableStateOf<Book?>(null) }
+    var pendingBookmark by remember { mutableStateOf<Bookmark?>(null) }
     var notice by remember { mutableStateOf<String?>(null) }
     var backupIncludeFiles by remember { mutableStateOf(true) }
+    LaunchedEffect(notice) {
+        if (notice != null) { delay(3200); notice = null }
+    }
     fun persist() { repo.saveBooks(books) }
     fun autoBackupNow(forceUri: String? = null) {
         val uriText = forceUri ?: settings.autoBackupUri
@@ -55,6 +68,13 @@ fun DastanApp() {
         }
     }
     fun openBook(b: Book) {
+        pendingBookmark = null
+        val updated = b.copy(lastReadAt = System.currentTimeMillis())
+        books = books.map { if (it.id == b.id) updated else it }; persist(); reading = updated
+    }
+    fun openBookmark(bm: Bookmark) {
+        val b = books.firstOrNull { it.id == bm.bookId } ?: return
+        pendingBookmark = bm
         val updated = b.copy(lastReadAt = System.currentTimeMillis())
         books = books.map { if (it.id == b.id) updated else it }; persist(); reading = updated
     }
@@ -133,12 +153,22 @@ fun DastanApp() {
             } else notice = "备份文件无法识别"
         }
     }
-    DastanTheme(systemTheme = settings.systemTheme) {
+    DastanTheme(darkTheme = settings.systemTheme) {
+        // 深色优先：系统是浅色时也要让状态栏/导航栏图标保持浅色。
+        val view = LocalView.current
+        SideEffect {
+            val window = (context as? Activity)?.window ?: return@SideEffect
+            WindowCompat.getInsetsController(window, view).apply {
+                isAppearanceLightStatusBars = !settings.systemTheme
+                isAppearanceLightNavigationBars = !settings.systemTheme
+            }
+        }
         // 返回栈：阅读中按系统返回先回书架/藏书，不退出应用
-        BackHandler(enabled = reading != null) { reading = null; autoBackupNow() }
+        BackHandler(enabled = reading != null) { reading = null; pendingBookmark = null; autoBackupNow() }
         if (reading != null) {
             val current = books.firstOrNull { it.id == reading!!.id } ?: reading!!
             ReaderScreen(current, settings, bookmarks, excerpts, totalReadSeconds,
+                initialBookmark = pendingBookmark,
                 onSettings = { settings = it; repo.saveSettings(it) },
                 onSaveProgress = { ch, scroll, prog ->
                     books = books.map { if (it.id == current.id) {
@@ -159,20 +189,24 @@ fun DastanApp() {
                         it.copy(finished = true, finishedAt = System.currentTimeMillis()) else it }
                     persist(); notice = "已标记读完《${current.title}》"
                 },
-                onBack = { reading = null; autoBackupNow() })
+                onBack = { reading = null; pendingBookmark = null; autoBackupNow() })
             return@DastanTheme
         }
-        Scaffold(bottomBar = {
-            NavigationBar {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Home, null) }, label = { Text("书架") })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.MenuBook, null) }, label = { Text("藏书") })
-                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.Person, null) }, label = { Text("我的") })
-            }
-        }, snackbarHost = {
-            notice?.let { msg -> Snackbar(action = { TextButton(onClick = { notice = null }) { Text("好") } }) { Text(msg) } }
-        }) { pad ->
-            Box(Modifier.padding(pad)) {
-                when (tab) {
+        Scaffold(
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = {
+                notice?.let { msg -> Snackbar(
+                    modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 70.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                    actionContentColor = MaterialTheme.colorScheme.primary,
+                    action = { TextButton(onClick = { notice = null }) { Text("好") } }) { Text(msg) } }
+            },
+        ) { pad ->
+            Box(Modifier.fillMaxSize().padding(pad)) {
+                Box(Modifier.fillMaxSize().padding(bottom = 88.dp)) {
+                    when (tab) {
                     0 -> ShelfScreen(books.maxByOrNull { it.lastReadAt } ?: SAMPLE_BOOK) { openBook(it) }
                     1 -> LibraryScreen(books,
                         onImport = { importBook.launch(arrayOf("text/plain", "application/epub+zip", "*/*")) },
@@ -190,6 +224,7 @@ fun DastanApp() {
                     else -> ProfileScreen(settings,
                         onSettings = { settings = it; repo.saveSettings(it) },
                         books = books, excerpts = excerpts, totalReadSeconds = totalReadSeconds,
+                        bookmarks = bookmarks,
                         onDeleteExcerpt = { ex -> excerpts = excerpts.filter { it.id != ex.id }; repo.saveExcerpts(excerpts) },
                         onToggleFinished = { b ->
                             books = books.map { if (it.id == b.id)
@@ -198,12 +233,19 @@ fun DastanApp() {
                             persist()
                         },
                         onOpenBook = { openBook(it) },
+                        onOpenBookmark = { openBookmark(it) },
                         backupIncludeFiles = backupIncludeFiles,
                         onBackupIncludeFiles = { backupIncludeFiles = it },
                         onExportBackup = { exportZip.launch("dastan-backup.zip") },
                         onImportBackup = { importBackup.launch(arrayOf("application/zip", "application/json", "*/*")) },
                         onPickAutoBackup = { pickAutoBackup.launch("dastan-auto-backup.zip") })
+                    }
                 }
+                DastanBottomNav(
+                    current = tab,
+                    onSelect = { tab = it },
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 12.dp),
+                )
             }
         }
     }

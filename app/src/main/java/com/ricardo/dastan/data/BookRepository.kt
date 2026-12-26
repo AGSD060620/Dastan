@@ -12,7 +12,7 @@ interface BookRepository {
     fun exportBackupJson(): String; fun importBackupJson(json: String): Boolean
 }
 data class ReaderSettings(
-    val fontSizeSp: Float = 18f, val theme: String = "纸色", val lineHeight: Float = 1.7f,
+    val fontSizeSp: Float = 18f, val theme: String = "夜间", val lineHeight: Float = 1.7f,
     val nickname: String = "Ricardo", val avatarPath: String = "",
     val systemTheme: Boolean = true, val autoParseName: Boolean = true,
     val txtAutoCover: Boolean = true, val autoBackup: Boolean = false,
@@ -82,7 +82,7 @@ class JsonBookRepository(context: Context) : BookRepository {
         true
     }.getOrDefault(false)
     private fun parseSettings(o: JSONObject) = ReaderSettings(
-        o.optDouble("fontSizeSp",18.0).toFloat(), o.optString("theme","纸色"),
+        o.optDouble("fontSizeSp",18.0).toFloat(), o.optString("theme","夜间"),
         o.optDouble("lineHeight",1.7).toFloat(),
         o.optString("nickname","Ricardo").ifBlank { "Ricardo" }, o.optString("avatarPath"),
         o.optBoolean("systemTheme",true), o.optBoolean("autoParseName",true),

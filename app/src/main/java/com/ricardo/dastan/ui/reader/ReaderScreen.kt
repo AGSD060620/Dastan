@@ -30,21 +30,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
@@ -59,19 +63,28 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlin.math.hypot
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import com.ricardo.dastan.VolumeKeyHandler
 import com.ricardo.dastan.data.*
 import com.ricardo.dastan.ui.profile.formatDuration
+import com.ricardo.dastan.ui.components.FanChapter
+import com.ricardo.dastan.ui.components.FanChapterDrawer
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.text.SimpleDateFormat
@@ -90,32 +103,51 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                  onAddBookmark: (Bookmark) -> Unit, onDeleteBookmark: (Bookmark) -> Unit,
                  onSaveExcerpt: (Excerpt) -> Unit, onDeleteExcerpt: (Excerpt) -> Unit,
                  onReadSeconds: (Long) -> Unit,
-                 onMarkFinished: () -> Unit, onBack: () -> Unit) {
+                 onMarkFinished: () -> Unit, onBack: () -> Unit,
+                 initialBookmark: Bookmark? = null) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var chapters by remember(book.id) { mutableStateOf<List<Chapter>?>(null) }
-    var chapterIndex by remember(book.id) { mutableIntStateOf(book.chapterIndex) }
+    var chapterIndex by remember(book.id, initialBookmark?.id) {
+        mutableIntStateOf(initialBookmark?.chapterIndex ?: book.chapterIndex)
+    }
     var showToc by remember { mutableStateOf(false) }
     var showDetail by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
-    var barsVisible by remember { mutableStateOf(true) }
     BackHandler(enabled = showToc || showDetail || showMore) {
         showToc = false; showDetail = false; showMore = false
     }
-    var pendingScroll by remember(book.id) { mutableIntStateOf(book.scrollOffset) }
+    var pendingScroll by remember(book.id, initialBookmark?.id) {
+        mutableIntStateOf(initialBookmark?.scrollOffset ?: book.scrollOffset)
+    }
+    var restored by remember(book.id) { mutableStateOf(false) }
     var sessionSeconds by remember(book.id) { mutableLongStateOf(0L) }
     var clock by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
-    // 滑动阅读时隐藏上下栏，停下点击页面呼出
-    LaunchedEffect(scroll.isScrollInProgress) {
-        if (scroll.isScrollInProgress) barsVisible = false
+    val tocListState = rememberLazyListState()
+    LaunchedEffect(showToc) {
+        if (showToc) tocListState.scrollToItem((chapterIndex - 1).coerceAtLeast(0))
     }
     LaunchedEffect(book.id) {
         chapters = withContext(Dispatchers.IO) { BookParser.parse(context, book) }
         chapterIndex = chapterIndex.coerceIn(0, (chapters!!.size - 1).coerceAtLeast(0))
     }
     LaunchedEffect(chapters, chapterIndex) {
-        if (chapters != null) { scroll.scrollTo(pendingScroll.coerceAtLeast(0)); pendingScroll = 0 }
+        val parsed = chapters
+        if (parsed != null) {
+            restored = false
+            val target = pendingScroll.coerceAtLeast(0)
+            // 章正文第一次布局完成前 maxValue 还是 0，直接 scrollTo 会把续读位置吞掉。
+            // 等正文真正撑开滚动区域后再恢复上次读到的位置。
+            if (target > 0) {
+                withTimeoutOrNull(1600) {
+                    snapshotFlow { scroll.maxValue }.first { it > 0 }
+                }
+            }
+            scroll.scrollTo(target.coerceIn(0, scroll.maxValue))
+            pendingScroll = 0
+            restored = true
+        }
     }
     var unreported by remember(book.id) { mutableLongStateOf(0L) }
     LaunchedEffect(book.id) {
@@ -141,6 +173,14 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             else scroll.scrollTo(target)
         }
     }
+    // 阅读中滚动时做防抖自动保存，不用等到退出才记录；进程被系统回收也能续读。
+    LaunchedEffect(restored, book.id) {
+        if (!restored) return@LaunchedEffect
+        snapshotFlow { scroll.value }.collectLatest {
+            delay(650)
+            if (chapters != null) save()
+        }
+    }
     // 系统级开关：常亮/导航栏/锁竖屏，离开恢复。
     // 状态栏写死：打开书就不显示，不受设置开关影响；只有用户从顶部边缘拉下时
     // 系统才临时显示（BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE），松手自动再隐藏。
@@ -156,7 +196,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         controller.hide(WindowInsetsCompat.Type.statusBars())
     }
     DisposableEffect(settings.keepScreenOn, settings.immersive,
-        settings.showNavBar, settings.lockPortrait) {
+        settings.showNavBar, settings.lockPortrait, settings.theme) {
         val window = activity?.window
         if (settings.keepScreenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (settings.lockPortrait) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
@@ -165,6 +205,8 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             WindowCompat.setDecorFitsSystemWindows(window, false)
             hideReaderStatusBar()
             val controller = WindowInsetsControllerCompat(window, window.decorView)
+            controller.isAppearanceLightStatusBars = settings.theme != "夜间"
+            controller.isAppearanceLightNavigationBars = settings.theme != "夜间"
             val hideNav = settings.immersive || !settings.showNavBar
             if (hideNav) controller.hide(WindowInsetsCompat.Type.navigationBars())
             else controller.show(WindowInsetsCompat.Type.navigationBars())
@@ -193,8 +235,23 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         save()
         if (unreported > 0) { onReadSeconds(unreported); unreported = 0 }
     } }
-    val bg = when (settings.theme) { "夜间" -> Color(0xFF171512); "护眼" -> Color(0xFFE3EBD8); else -> Color(0xFFFAF3E6) }
-    val fg = if (settings.theme == "夜间") Color(0xFFE8E0D0) else Color(0xFF2B2620)
+    // 退到后台/锁屏前再保存一次，覆盖“刚滚完就切走”的情况。
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, book.id) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) {
+                save()
+                if (unreported > 0) { onReadSeconds(unreported); unreported = 0 }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+    val night = settings.theme == "夜间"
+    val bg = when (settings.theme) { "夜间" -> Color(0xFF050505); "护眼" -> Color(0xFFE3EBD8); else -> Color(0xFFFAF3E6) }
+    val fg = if (night) Color(0xFFDAD7D1) else Color(0xFF2B2620)
+    val accent = if (night) Color(0xFFC9B8E6) else Color(0xFF6D5292)
+    val panelBg = if (night) Color(0xFF0A0A0A) else bg
     val bgBitmap = remember(settings.bgImagePath) {
         val rel = settings.bgImagePath.substringBefore('#')
         if (rel.isBlank()) null else runCatching {
@@ -248,21 +305,25 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 }
             } else {
                 val ch = chs[chapterIndex.coerceIn(0, chs.lastIndex)]
-                // 书页顶部标题下移：状态栏隐藏后留足呼吸空间，
-                // 用户拉下状态栏临时显示时也不会压住标题
-                Text(ZhConvert.convert(ch.title, settings.zhMode), color = fg, fontWeight = FontWeight.Bold, fontSize = 20.sp,
-                    modifier = Modifier.fillMaxWidth().clickable { barsVisible = !barsVisible }
-                        .padding(start = 26.dp, end = 26.dp, top = 34.dp, bottom = 8.dp))
+                // 顶部只保留章节标题；目录统一从底部中间进度区域进入。
+                Text(
+                    text = ZhConvert.convert(ch.title, settings.zhMode),
+                    color = fg,
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 19.sp,
+                    lineHeight = 27.sp,
+                    fontFamily = FontFamily.Serif,
+                    modifier = Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 32.dp, bottom = 6.dp),
+                )
                 val displayText = remember(ch.text, settings.paragraphSpacing, settings.zhMode) {
                     val converted = ZhConvert.convert(ch.text, settings.zhMode)
                     val extra = "\n".repeat(settings.paragraphSpacing.toInt().coerceIn(0, 3))
                     if (extra.isEmpty()) converted else converted.replace("\n\n", "\n\n$extra")
                 }
-                // 单击观察器：正文是可选中 TextView(AndroidView)，会消费触摸，
-                // 父层 detectTapGestures 永远收不到点击（v0.3.0 上下栏呼不出的根源）。
-                // 改在 Initial 阶段只观察不消费：滑动/长按选字照常，短促小位移单击切换上下栏。
+                // 正文是可选中 TextView(AndroidView)，会消费触摸；
+                // 在 Initial 阶段只观察、不消费，选字/滚动照常，短促小位移用于翻页。
                 val latestSettings by rememberUpdatedState(settings)
-                val latestBars by rememberUpdatedState(barsVisible)
+                val latestShowToc by rememberUpdatedState(showToc)
                 Box(Modifier.weight(1f).nestedScroll(pullConnection)
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
@@ -287,13 +348,12 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                                 val isTap = !cancelled && !wasScrolling &&
                                     maxDist <= viewConfiguration.touchSlop &&
                                     upTime - startTime <= 350L
-                                if (isTap) {
+                                if (isTap && !latestShowToc) {
                                     val s = latestSettings
                                     when {
                                         s.fullscreenNext -> pageBy(1)
                                         s.pageMode == "点击翻页" && upPos.x < size.width / 3 -> pageBy(-1)
                                         s.pageMode == "点击翻页" && upPos.x > size.width * 2 / 3 -> pageBy(1)
-                                        else -> barsVisible = !latestBars
                                     }
                                 }
                             }
@@ -330,48 +390,35 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                             }
                         })
                     }
+
+                    // 目录：底部中间进度区域点开的放射式扇形目录（恢复原设计，文字逐行旋转）。
+                    if (showToc) {
+                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.56f))
+                            .clickable { showToc = false }) {
+                            FanChapterDrawer(
+                                bookTitle = book.title,
+                                chapters = chs.mapIndexed { i, c -> FanChapter(c.title.ifBlank { "第 ${i + 1} 章" }, i == chapterIndex) },
+                                onChapterClick = { i -> save(); chapterIndex = i; pendingScroll = 0; showToc = false },
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                    }
                 }
-                AnimatedVisibility(barsVisible, enter = slideInVertically { it } + fadeIn(),
-                    exit = slideOutVertically { it } + fadeOut()) {
-                Column(Modifier.fillMaxWidth().background(bg.copy(alpha = 0.96f))
-                    .navigationBarsPadding()) {
-                // 全部按钮在底部，顶部不留按钮
-                Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    IconButton(onClick = { save(); onBack() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", tint = fg) }
-                    Text(book.title, fontWeight = FontWeight.SemiBold, color = fg, maxLines = 1,
-                        modifier = Modifier.weight(1f))
-                    if (settings.showTimeBattery) Text("$clock · ${batteryPercent(context)}%",
-                        color = fg.copy(alpha = 0.6f), fontSize = 12.sp)
-                    IconButton(onClick = { showDetail = true }) { Icon(Icons.Filled.Info, "详情", tint = fg) }
-                    IconButton(onClick = { showToc = true }) { Icon(Icons.AutoMirrored.Filled.List, "目录", tint = fg) }
-                    IconButton(onClick = { save(); onMarkFinished() }) {
-                        Icon(Icons.Filled.CheckCircle, "标记读完", tint = if (book.finished) Color(0xFF3E7C4F) else fg) }
-                    IconButton(onClick = { showMore = true }) { Icon(Icons.Filled.MoreVert, "更多", tint = fg) }
-                }
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    TextButton(enabled = chapterIndex > 0, onClick = { save(); chapterIndex--; pendingScroll = 0 }) { Text("上一章", color = fg) }
-                    Text("${chapterIndex + 1} / ${chs.size} · ${(currentProgress() * 100).toInt()}%", color = fg, fontSize = 13.sp)
-                    TextButton(enabled = chapterIndex < chs.lastIndex,
-                        onClick = { save(); chapterIndex++; pendingScroll = 0 }) { Text("下一章", color = fg) }
-                }
-                }
-                }
+                ReaderControlBar(
+                    chapterIndex = chapterIndex,
+                    total = chs.size,
+                    progress = currentProgress(),
+                    accent = accent,
+                    fg = fg,
+                    bg = bg,
+                    clock = clock,
+                    battery = batteryPercent(context),
+                    showTimeBattery = settings.showTimeBattery,
+                    onBack = { save(); onBack() },
+                    onMore = { showMore = true },
+                    onToggleToc = { showToc = !showToc },
+                )
             }
-        }
-        // 目录：依布拉音扇形抽屉（FanChapterDrawer）
-        val tocProgress by animateFloatAsState(if (showToc) 1f else 0f, tween(280), label = "toc")
-        if (tocProgress > 0f && chapters != null) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f * tocProgress))
-                .clickable { showToc = false })
-            com.ricardo.dastan.ui.components.FanChapterDrawer(
-                bookTitle = book.title,
-                chapters = chapters!!.mapIndexed { i, c ->
-                    com.ricardo.dastan.ui.components.FanChapter(c.title, i == chapterIndex) },
-                onChapterClick = { i -> save(); chapterIndex = i; pendingScroll = 0; showToc = false },
-                modifier = Modifier.offset(x = (-320 * (1 - tocProgress)).dp))
         }
     }
     if (showDetail && chapters != null) {
@@ -438,6 +485,21 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         }
         AlertDialog(onDismissRequest = { showMore = false }, title = { Text("更多") }, text = {
             Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
+                // 原先常驻在底栏的翻章/详情/读完入口收进“更多”，不删除功能。
+                Text("阅读操作", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { showMore = false; showDetail = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    ) { Text("详情") }
+                    OutlinedButton(
+                        onClick = { save(); onMarkFinished(); showMore = false },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    ) { Text(if (book.finished) "已读完" else "标记读完") }
+                }
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Spacer(Modifier.height(10.dp))
                 Text("主题", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("纸色","护眼","夜间").forEach { t ->
@@ -508,6 +570,69 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         }, confirmButton = { TextButton(onClick = { showMore = false }) { Text("关闭") } })
     }
 }
+
+/** 阅读页底部：返回、可点的进度/目录区域、更多。背景与阅读页一致，不使用卡片。 */
+@Composable
+private fun ReaderControlBar(
+    chapterIndex: Int,
+    total: Int,
+    progress: Float,
+    accent: Color,
+    fg: Color,
+    bg: Color,
+    clock: String,
+    battery: Int,
+    showTimeBattery: Boolean,
+    onBack: () -> Unit,
+    onMore: () -> Unit,
+    onToggleToc: () -> Unit,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(bg)
+            .navigationBarsPadding()
+    ) {
+        Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp).height(0.5.dp).background(fg.copy(alpha = 0.07f)))
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = fg.copy(alpha = 0.72f))
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .clickable { onToggleToc() }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${chapterIndex + 1} / $total · ${(progress.coerceIn(0f, 1f) * 100).toInt()}%", color = fg.copy(alpha = 0.72f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    if (showTimeBattery) {
+                        Text("$clock · $battery%", color = fg.copy(alpha = 0.32f), fontSize = 10.sp)
+                        Spacer(Modifier.width(10.dp))
+                    }
+                }
+                Spacer(Modifier.height(7.dp))
+                Box(Modifier.fillMaxWidth().height(2.5.dp).clip(CircleShape).background(fg.copy(alpha = 0.12f))) {
+                    val fraction = progress.coerceIn(0f, 1f)
+                    if (fraction > 0f) {
+                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(accent))
+                    }
+                }
+            }
+            IconButton(onClick = onMore) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = fg.copy(alpha = 0.72f))
+            }
+        }
+    }
+}
+
 @Composable
 private fun MoreToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
