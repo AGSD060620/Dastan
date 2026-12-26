@@ -208,7 +208,7 @@ fun DastanApp() {
                 Box(Modifier.fillMaxSize().padding(bottom = 88.dp)) {
                     when (tab) {
                     0 -> ShelfScreen(books.maxByOrNull { it.lastReadAt } ?: SAMPLE_BOOK) { openBook(it) }
-                    1 -> LibraryScreen(books,
+                    1 -> LibraryScreen(books, settings,
                         onImport = { importBook.launch(arrayOf("text/plain", "application/epub+zip", "*/*")) },
                         onOpen = { openBook(it) },
                         onDelete = { b ->
@@ -220,7 +220,8 @@ fun DastanApp() {
                                 if (b.coverPath.isNotBlank()) File(context.filesDir, "covers/${b.coverPath}").delete()
                             }
                             notice = "已删除《${b.title}》"
-                        })
+                        },
+                        onProfile = { tab = 2 })
                     else -> ProfileScreen(settings,
                         onSettings = { settings = it; repo.saveSettings(it) },
                         books = books, excerpts = excerpts, totalReadSeconds = totalReadSeconds,

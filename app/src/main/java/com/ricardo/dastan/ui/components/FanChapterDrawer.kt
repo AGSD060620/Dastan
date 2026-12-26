@@ -1,9 +1,10 @@
 package com.ricardo.dastan.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
@@ -13,20 +14,28 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.ricardo.dastan.ui.theme.DastanMotion
+import kotlinx.coroutines.launch
 import kotlin.math.*
 
 /**
- * 目录转盘（依布拉音 2026-12-26）：缩小半圆从左侧弹出（240×432dp），章节沿半圆弧排列，
- * 上下拖动转动转盘选章，点击章节跳转，当前章淡紫高亮。背景为液态磨砂玻璃，跟随系统深浅色，扇形结构与放射旋转不变。
+ * 扇形目录重做（v0.5.1）：左侧半圆转盘，章节字沿弧散开。
+ * 几何写死防裁切：盘 300×520dp，圆心在左边缘中点，章节锚点半径 132dp，
+ * 每行宽 158dp、左端锚在弧上向右展开，旋转原点在行左端中点，
+ * 当前章恒在正中（delta=0）高亮；可见 ±6 章，角度步进 12°，最外行
+ * 右端 x = 132·cos72°+158·cos72° ≈ 90dp、y 偏移 132·sin72° ≈ 126dp，
+ * 全在盘内不裁切。拖动带惯性吸附，点章跳转。玻璃跟随系统深浅。
  */
 data class FanChapter(val title: String, val selected: Boolean = false)
 
@@ -34,24 +43,38 @@ data class FanChapter(val title: String, val selected: Boolean = false)
 fun FanChapterDrawer(bookTitle: String, chapters: List<FanChapter>,
                      onChapterClick: (Int) -> Unit, modifier: Modifier = Modifier) {
     val selectedIndex = chapters.indexOfFirst { it.selected }.coerceAtLeast(0)
-    var center by remember(selectedIndex, chapters.size) { mutableFloatStateOf(selectedIndex.toFloat()) }
+    val center = remember(chapters.size) { Animatable(selectedIndex.toFloat()) }
+    LaunchedEffect(selectedIndex) { center.snapTo(selectedIndex.toFloat()) }
+    val scope = rememberCoroutineScope()
     val density = LocalDensity.current
-    val wheelW = 240.dp
-    val wheelH = 432.dp
+    val wheelW = 300.dp
+    val wheelH = 520.dp
 
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
         Box(Modifier.width(wheelW).height(wheelH)
             .pointerInput(chapters.size) {
-                detectDragGestures(
-                    onDragEnd = { center = center.roundToInt().coerceIn(0, max(0, chapters.lastIndex)).toFloat() },
-                    onDragCancel = { center = center.roundToInt().coerceIn(0, max(0, chapters.lastIndex)).toFloat() }
+                val tracker = VelocityTracker()
+                detectVerticalDragGestures(
+                    onDragStart = { tracker.resetTracking() },
+                    onDragEnd = {
+                        val v = tracker.calculateVelocity().y
+                        val target = (center.value - v / 900f)
+                            .roundToInt().coerceIn(0, max(0, chapters.lastIndex))
+                        scope.launch { center.animateTo(target.toFloat(), DastanMotion.tactileSpring()) }
+                    },
+                    onDragCancel = {
+                        val target = center.value.roundToInt().coerceIn(0, max(0, chapters.lastIndex))
+                        scope.launch { center.animateTo(target.toFloat(), DastanMotion.tactileSpring()) }
+                    },
                 ) { change, drag ->
                     change.consume()
-                    // 上下拖动转动转盘
-                    center = (center - drag.y / 38f).coerceIn(0f, max(0, chapters.lastIndex).toFloat())
+                    tracker.addPosition(change.uptimeMillis, change.position)
+                    scope.launch {
+                        center.snapTo((center.value - drag / 44f)
+                            .coerceIn(0f, max(0, chapters.lastIndex).toFloat()))
+                    }
                 }
             }) {
-            // 半圆盘面：圆心在左边缘中点，向右鼓出（颜色跟随系统深浅色，先捕获再进 Canvas）
             val disc = FrostedGlass.disc
             val discEdge = FrostedGlass.discEdge
             val discRing = FrostedGlass.discRing
@@ -61,50 +84,56 @@ fun FanChapterDrawer(bookTitle: String, chapters: List<FanChapter>,
                 val c = Offset(0f, size.height / 2f)
                 drawCircle(disc, radius = r, center = c)
                 drawCircle(discEdge, radius = r - 1f, center = c, style = Stroke(2f))
-                drawCircle(discRing, radius = r * 0.72f, center = c, style = Stroke(1.5f))
-                drawCircle(accent, radius = 4f, center = Offset(r * 0.72f, c.y))
+                // 章节锚点所在的弧线
+                drawArc(discRing, startAngle = -72f, sweepAngle = 144f, useCenter = false,
+                    topLeft = Offset(c.x - 132.dp.toPx(), c.y - 132.dp.toPx()),
+                    size = androidx.compose.ui.geometry.Size(264.dp.toPx(), 264.dp.toPx()),
+                    style = Stroke(1.5f))
+                drawCircle(accent, radius = 4f, center = Offset(132.dp.toPx(), c.y))
             }
-            // 标题（不旋转）
-            Column(Modifier.padding(start = 16.dp, top = 40.dp)) {
-                Text("目录", fontSize = 19.sp, fontWeight = FontWeight.Bold, color = FrostedGlass.onGlass)
+            Column(Modifier.padding(start = 18.dp, top = 36.dp)) {
+                Text("目录", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = FrostedGlass.onGlass)
                 Text(bookTitle, fontSize = 12.sp, color = FrostedGlass.onGlassMuted, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.width(120.dp))
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.width(110.dp))
             }
-            // 章节沿半圆弧排列
-            val stepDeg = 13.5f
+            val stepDeg = 12f
             chapters.forEachIndexed { index, chapter ->
-                val delta = index - center
-                if (abs(delta) > 6.5f) return@forEachIndexed
+                val delta = index - center.value
+                if (abs(delta) > 6f) return@forEachIndexed
                 val angleRad = Math.toRadians((delta * stepDeg).toDouble())
-                val radiusDp = 157f
+                val radiusDp = 132f
                 val xDp = (radiusDp * cos(angleRad)).toFloat()
-                val yDp = (216f + radiusDp * sin(angleRad)).toFloat()
+                val yDp = (260f + radiusDp * sin(angleRad)).toFloat()
                 val isCenter = abs(delta) < 0.5f
-                val alpha = (1f - abs(delta) / 7.5f).coerceIn(0.25f, 1f)
+                val alpha = (1f - abs(delta) / 8f).coerceIn(0.3f, 1f)
                 Row(
                     Modifier
-                        .offset { IntOffset(with(density) { (xDp - 94f).dp.roundToPx() },
-                                            with(density) { (yDp - 14f).dp.roundToPx() }) }
-                        .width(152.dp)
-                        .graphicsLayer { rotationZ = delta * stepDeg; this.alpha = alpha }
+                        .offset { IntOffset(with(density) { xDp.dp.roundToPx() },
+                                            with(density) { (yDp - 15f).dp.roundToPx() }) }
+                        .width(158.dp)
+                        .graphicsLayer {
+                            rotationZ = delta * stepDeg
+                            transformOrigin = TransformOrigin(0f, 0.5f)
+                            this.alpha = alpha
+                        }
                         .clip(CircleShape)
                         .background(if (isCenter) FrostedGlass.selectedContainer else Color.Transparent)
                         .clickable { onChapterClick(index) }
-                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(if (chapter.selected) "●" else "○",
                         color = if (chapter.selected) FrostedGlass.selectedContent else FrostedGlass.onGlassMuted,
-                        fontSize = 12.sp)
-                    Spacer(Modifier.width(8.dp))
+                        fontSize = 11.sp)
+                    Spacer(Modifier.width(7.dp))
                     Text(chapter.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         fontWeight = if (chapter.selected || isCenter) FontWeight.Bold else FontWeight.Normal,
-                        color = if (chapter.selected) FrostedGlass.selectedContent else FrostedGlass.onGlass,
+                        color = if (chapter.selected || isCenter) FrostedGlass.selectedContent else FrostedGlass.onGlass,
                         fontSize = if (isCenter) 15.sp else 13.sp)
                 }
             }
             Text("上下拖动转盘 · 点章跳转", fontSize = 11.sp, color = FrostedGlass.onGlassMuted,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 34.dp))
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 36.dp))
         }
     }
 }
