@@ -1,5 +1,6 @@
 package com.ricardo.dastan.data
 import android.content.Context
+import android.util.AtomicFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -29,6 +30,7 @@ data class ReaderSettings(
     val horizontalMarginDp: Float = 26f,
 )
 class JsonBookRepository(context: Context) : BookRepository {
+    private val assets = context.applicationContext.assets
     val dir: File = context.filesDir
     private val booksFile = File(dir, "books.json")
     private val settingsFile = File(dir, "settings.json")
@@ -36,16 +38,45 @@ class JsonBookRepository(context: Context) : BookRepository {
     private val excerptsFile = File(dir, "excerpts.json")
     private val statsFile = File(dir, "stats.json")
     override fun loadBooks(): List<Book> {
-        if (!booksFile.exists()) return listOf(SAMPLE_BOOK)
-        return runCatching { parseBooks(JSONArray(booksFile.readText())) }.getOrDefault(listOf(SAMPLE_BOOK))
-            .ifEmpty { listOf(SAMPLE_BOOK) }
-            // 示例书已换成《此间的少年》：旧示例记录就地更新书名/作者/封面，保留进度
-            .map { if (it.id == "sample" && it.format == "SAMPLE")
-                SAMPLE_BOOK.copy(progress = it.progress, lastReadAt = it.lastReadAt,
-                    chapterIndex = it.chapterIndex, scrollOffset = it.scrollOffset,
-                    finished = it.finished, finishedAt = it.finishedAt) else it }
+        val stored = if (booksFile.exists() || File(booksFile.path + ".bak").exists()) {
+            runCatching {
+                AtomicFile(booksFile).openRead().bufferedReader(Charsets.UTF_8).use {
+                    parseBooks(JSONArray(it.readText()))
+                }
+            }.getOrElse { return emptyList() }
+        } else null
+        // 旧版示例只迁移一次。用户删除全部藏书后不会重新添加。
+        if (stored != null && stored.none { it.format == "SAMPLE" }) return stored
+        val remaining = stored.orEmpty().filterNot { it.format == "SAMPLE" }
+        val existing = remaining.any { it.title == "此间的少年" && it.author == "江南" }
+        val initial = if (existing) remaining else {
+            val bundled = runCatching {
+                val bookDir = File(dir, "books").apply { mkdirs() }
+                val coverDir = File(dir, "covers").apply { mkdirs() }
+                val fileName = "bundled-cijian.epub"
+                val cover = "bundled-cijian.jpg"
+                assets.open("cijian.epub").use { input -> File(bookDir, fileName).outputStream().use { input.copyTo(it) } }
+                assets.open("cijian-cover.jpg").use { input -> File(coverDir, cover).outputStream().use { input.copyTo(it) } }
+                Book("bundled-cijian", "此间的少年", "江南", "EPUB",
+                    coverColor = 0xFF527348L, fileName = fileName, coverPath = cover)
+            }.getOrNull()
+            remaining + listOfNotNull(bundled)
+        }
+        runCatching { commitBooks(initial) }
+        return initial
     }
-    override fun saveBooks(books: List<Book>) { runCatching { booksFile.writeText(booksToJson(books).toString()) } }
+    fun commitBooks(books: List<Book>) {
+        val file = AtomicFile(booksFile)
+        val stream = file.startWrite()
+        try {
+            stream.write(booksToJson(books).toString().toByteArray(Charsets.UTF_8))
+            file.finishWrite(stream)
+        } catch (e: Exception) {
+            file.failWrite(stream)
+            throw e
+        }
+    }
+    override fun saveBooks(books: List<Book>) { runCatching { commitBooks(books) } }
     override fun loadSettings(): ReaderSettings {
         if (!settingsFile.exists()) return ReaderSettings()
         return runCatching { parseSettings(JSONObject(settingsFile.readText())) }.getOrDefault(ReaderSettings())
@@ -125,7 +156,7 @@ class JsonBookRepository(context: Context) : BookRepository {
             .put("progress",b.progress.toDouble()).put("lastReadAt",b.lastReadAt)
             .put("fileName",b.fileName).put("coverPath",b.coverPath)
             .put("chapterIndex",b.chapterIndex).put("scrollOffset",b.scrollOffset)
-            .put("finished",b.finished).put("finishedAt",b.finishedAt).put("fileSize",b.fileSize)) }
+            .put("finished",b.finished).put("finishedAt",b.finishedAt)) }
         return a
     }
     private fun parseBooks(a: JSONArray): List<Book> = (0 until a.length()).map { i ->
@@ -135,7 +166,7 @@ class JsonBookRepository(context: Context) : BookRepository {
             o.optDouble("progress",0.0).toFloat(),o.optLong("lastReadAt",0L),
             o.optString("fileName"),o.optString("coverPath"),
             o.optInt("chapterIndex",0),o.optInt("scrollOffset",0),
-            o.optBoolean("finished",false),o.optLong("finishedAt",0L),o.optLong("fileSize",0L))
+            o.optBoolean("finished",false),o.optLong("finishedAt",0L))
     }
     private fun bookmarksToJson(list: List<Bookmark>): JSONArray {
         val a = JSONArray()

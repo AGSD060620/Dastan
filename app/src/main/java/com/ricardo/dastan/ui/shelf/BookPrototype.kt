@@ -167,6 +167,7 @@ fun BookPrototype(
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {
+            if (size.width <= 0f || size.height <= 0f) return@Canvas
             drawFloatingBook(
                 book = book,
                 visual = visual,

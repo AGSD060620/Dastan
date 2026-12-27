@@ -2,6 +2,7 @@ package com.ricardo.dastan.data
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -75,5 +76,25 @@ class EpubParserTest {
     @Test fun htmlToTextBasics() {
         val t = BookParser.htmlToText("<p>甲</p><p>乙<br/>丙</p><script>var x=1;</script>")
         assertTrue(t.contains("甲")); assertTrue(t.contains("丙")); assertFalse(t.contains("var x"))
+    }
+    @Test fun bundledBookHasMetadataAndReadableChapters() {
+        val file = File("src/main/assets/cijian.epub")
+        assertTrue(file.isFile)
+        assertTrue(BookParser.isEpubFile(file))
+        val (meta, chapters) = BookParser.parseEpub(file.readBytes())
+        assertEquals("此间的少年", meta.title)
+        assertEquals("江南", meta.author)
+        assertTrue((meta.coverBytes?.size ?: 0) > 0)
+        assertTrue(chapters.isNotEmpty())
+        assertTrue(chapters.any { it.text.length > 100 })
+    }
+    @Test fun invalidFileIsRejectedAtImport() {
+        val file = File.createTempFile("invalid-book", ".epub")
+        try {
+            file.writeBytes(epub(mapOf("mimetype" to "application/epub+zip".toByteArray())))
+            assertFalse(BookParser.isEpubFile(file))
+        } finally {
+            file.delete()
+        }
     }
 }

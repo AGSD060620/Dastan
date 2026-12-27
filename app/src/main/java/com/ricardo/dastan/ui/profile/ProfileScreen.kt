@@ -1,7 +1,6 @@
 package com.ricardo.dastan.ui.profile
 
 import android.content.Intent
-import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -50,11 +49,17 @@ import com.ricardo.dastan.data.Book
 import com.ricardo.dastan.data.Bookmark
 import com.ricardo.dastan.data.Excerpt
 import com.ricardo.dastan.data.ReaderSettings
+import com.ricardo.dastan.data.ImageFiles
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import com.ricardo.dastan.ui.components.AmbientBackdrop
+import com.ricardo.dastan.ui.components.AppleDialog
+import com.ricardo.dastan.ui.components.AppleGroup
+import com.ricardo.dastan.ui.components.AppleOption
+import com.ricardo.dastan.ui.components.AppleSlider
+import com.ricardo.dastan.ui.components.AppleSwitch
 
 private enum class ProfilePage { Main, History, Bookmarks, Stats, Settings, Backup }
 
@@ -110,11 +115,7 @@ fun ProfileScreen(
                 context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
             val ok = withContext(Dispatchers.IO) {
-                runCatching {
-                    val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("无法读取")
-                    val dir = File(context.filesDir, "avatar").apply { mkdirs() }
-                    File(dir, "avatar.img").writeBytes(bytes)
-                }.isSuccess
+                ImageFiles.copy(context, uri, File(context.filesDir, "avatar/avatar.img"))
             }
             if (ok) onSettings(settings.copy(avatarPath = "avatar/avatar.img#${System.currentTimeMillis()}"))
         }
@@ -122,7 +123,7 @@ fun ProfileScreen(
     val avatarBitmap = remember(settings.avatarPath) {
         val rel = settings.avatarPath.substringBefore('#')
         if (rel.isBlank()) null else runCatching {
-            BitmapFactory.decodeFile(File(context.filesDir, rel).absolutePath)
+            ImageFiles.decode(File(context.filesDir, rel), 256, 256)
         }.getOrNull()?.asImageBitmap()
     }
 
@@ -191,9 +192,8 @@ fun ProfileScreen(
     }
 
     if (editProfile) {
-        AlertDialog(
-            containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, 
-onDismissRequest = { editProfile = false },
+        AppleDialog(
+            onDismissRequest = { editProfile = false },
             title = { Text("个人资料", fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold) },
             text = {
                 Column {
@@ -227,7 +227,7 @@ onDismissRequest = { editProfile = false },
     }
 
     if (showMedals) {
-        AlertDialog(containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, onDismissRequest = { showMedals = false }, title = { Text("成就") }, text = {
+        AppleDialog(onDismissRequest = { showMedals = false }, title = { Text("成就") }, text = {
             LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 item {
                     Text(
@@ -253,7 +253,7 @@ onDismissRequest = { editProfile = false },
     }
 
     if (showExcerpts) {
-        AlertDialog(containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, onDismissRequest = { showExcerpts = false }, title = { Text("摘抄") }, text = {
+        AppleDialog(onDismissRequest = { showExcerpts = false }, title = { Text("摘抄") }, text = {
             if (excerpts.isEmpty()) Text("还没有摘抄。阅读时长按选中文字，点「摘抄」保存。")
             else LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 items(excerpts.sortedByDescending { it.createdAt }, key = { it.id }) { e ->
@@ -280,7 +280,7 @@ onDismissRequest = { editProfile = false },
     }
 
     if (showFinished) {
-        AlertDialog(containerColor = com.ricardo.dastan.ui.components.FrostedGlass.dialogContainer, titleContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, textContentColor = com.ricardo.dastan.ui.components.FrostedGlass.onGlass, onDismissRequest = { showFinished = false }, title = { Text("读过的书") }, text = {
+        AppleDialog(onDismissRequest = { showFinished = false }, title = { Text("读过的书") }, text = {
             if (finishedBooks.isEmpty()) Text("还没有读完的书。读到 100% 或在阅读页“更多”里标记读完。")
             else LazyColumn(Modifier.heightIn(max = 520.dp)) {
                 items(finishedBooks, key = { it.id }) { b ->
@@ -373,18 +373,22 @@ private fun ProfileMainPage(
 
         Spacer(Modifier.height(34.dp))
         SectionLabel("阅读记录")
+        AppleGroup {
         ProfileRow(Icons.Outlined.History, "阅读历程", if (historyCount > 0) "$historyCount 本" else "暂无", onHistory)
         ProfileRow(Icons.Outlined.Bookmark, "书签", "$bookmarksCount 条", onBookmarks)
         ProfileRow(Icons.Outlined.FormatQuote, "摘抄", "$excerptsCount 条", onExcerpts)
         ProfileRow(Icons.Outlined.CheckCircle, "读过的书", "$finishedCount 本", onFinished)
+        }
 
         Spacer(Modifier.height(26.dp))
         SectionLabel("个人与管理")
+        AppleGroup {
         ProfileRow(Icons.Outlined.Person, "个人资料", "头像 · 昵称", onEditProfile)
         ProfileRow(Icons.Outlined.BarChart, "阅读统计", formatDuration(totalReadSeconds), onStats)
         ProfileRow(Icons.Outlined.EmojiEvents, "成就", "已解锁 $unlockedMedals / $totalMedals", onMedals)
         ProfileRow(Icons.Outlined.Sync, "同步与备份", if (autoBackupActive) "自动备份" else "仅本地", onBackup)
         ProfileRow(Icons.Outlined.Settings, "设置", "外观 · 阅读", onOpenSettings)
+        }
 
         Spacer(Modifier.height(34.dp))
         Text(
@@ -400,7 +404,7 @@ private fun ProfileMainPage(
 @Composable
 private fun ProfileRow(icon: ImageVector, title: String, detail: String, onClick: () -> Unit) {
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 13.dp),
+        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
@@ -435,7 +439,7 @@ private fun ProfileRow(icon: ImageVector, title: String, detail: String, onClick
         )
     }
     HorizontalDivider(
-        modifier = Modifier.padding(start = 35.dp),
+        modifier = Modifier.padding(start = 51.dp),
         thickness = 0.5.dp,
         color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f),
     )
@@ -491,7 +495,7 @@ private fun HistoryPage(
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
             ) {
                 item {
                     Text(
@@ -573,7 +577,7 @@ private fun BookmarksPage(
         } else {
             LazyColumn(
                 Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 104.dp),
             ) {
                 item {
                     Text(
@@ -642,7 +646,7 @@ private fun StatsPage(
     Column(Modifier.fillMaxSize()) {
         ProfileTopBar("阅读统计", onBack)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 104.dp)
         ) {
             Spacer(Modifier.height(14.dp))
             Text(
@@ -703,15 +707,18 @@ private fun SettingsPage(
     Column(Modifier.fillMaxSize()) {
         ProfileTopBar("设置", onBack)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 104.dp)
         ) {
             SectionLabel("外观")
+            AppleGroup {
             SettingSwitch("深色主题", "暖深灰沉浸界面；关闭后使用暖白主题", settings.systemTheme) {
                 onSettings(settings.copy(systemTheme = it))
+            }
             }
 
             Spacer(Modifier.height(20.dp))
             SectionLabel("导入与显示")
+            AppleGroup {
             SettingSwitch("自动解析书名作者", "导入时从文件名尝试解析书名和作者", settings.autoParseName) {
                 onSettings(settings.copy(autoParseName = it))
             }
@@ -721,16 +728,19 @@ private fun SettingsPage(
             SettingSwitch("系统字体兼容优化", "阅读页使用系统字体", settings.systemFontCompat) {
                 onSettings(settings.copy(systemFontCompat = it))
             }
+            }
 
             Spacer(Modifier.height(20.dp))
             SectionLabel("阅读设置")
+            AppleGroup {
+            Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
             Text(
                 "字号 ${settings.fontSizeSp.toInt()} sp",
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 13.sp,
                 modifier = Modifier.padding(top = 4.dp),
             )
-            Slider(
+            AppleSlider(
                 value = settings.fontSizeSp,
                 onValueChange = { onSettings(settings.copy(fontSizeSp = it)) },
                 valueRange = 14f..26f,
@@ -740,7 +750,7 @@ private fun SettingsPage(
                 color = MaterialTheme.colorScheme.onBackground,
                 fontSize = 13.sp,
             )
-            Slider(
+            AppleSlider(
                 value = settings.lineHeight,
                 onValueChange = { onSettings(settings.copy(lineHeight = it)) },
                 valueRange = 1.3f..2.2f,
@@ -753,8 +763,10 @@ private fun SettingsPage(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf("纸色", "护眼", "夜间").forEach { t ->
-                    FilterChip(settings.theme == t, { onSettings(settings.copy(theme = t)) }, label = { Text(t) })
+                    AppleOption(settings.theme == t, { onSettings(settings.copy(theme = t)) }, label = { Text(t) })
                 }
+            }
+            }
             }
 
             Spacer(Modifier.height(22.dp))
@@ -807,7 +819,7 @@ private fun BackupPage(
     Column(Modifier.fillMaxSize()) {
         ProfileTopBar("同步与备份", onBack)
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 104.dp)
         ) {
             Spacer(Modifier.height(6.dp))
             Text(
@@ -839,7 +851,7 @@ private fun BackupPage(
                         lineHeight = 18.sp,
                     )
                 }
-                Switch(settings.autoBackup, { on ->
+                AppleSwitch(settings.autoBackup, { on ->
                     if (on && settings.autoBackupUri.isBlank()) onPickAutoBackup()
                     onSettings(settings.copy(autoBackup = on))
                 })
@@ -868,7 +880,7 @@ private fun BackupPage(
 @Composable
 private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(Modifier.weight(1f)) {
@@ -882,8 +894,10 @@ private fun SettingSwitch(title: String, subtitle: String, checked: Boolean, onC
             )
         }
         Spacer(Modifier.width(12.dp))
-        Switch(checked, onChange)
+        AppleSwitch(checked, onChange)
     }
+    HorizontalDivider(Modifier.padding(start = 16.dp), thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable

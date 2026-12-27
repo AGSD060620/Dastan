@@ -4,7 +4,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import android.graphics.BitmapFactory
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.BatteryManager
@@ -24,7 +23,6 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,7 +42,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -55,8 +53,6 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -81,8 +77,15 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.ricardo.dastan.VolumeKeyHandler
 import com.ricardo.dastan.data.*
 import com.ricardo.dastan.ui.profile.formatDuration
-import com.ricardo.dastan.ui.components.SideChapterDrawer
+import com.ricardo.dastan.ui.components.FanChapter
+import com.ricardo.dastan.ui.components.FanChapterDrawer
 import com.ricardo.dastan.ui.components.FrostedGlass
+import com.ricardo.dastan.ui.components.AppleDialog
+import com.ricardo.dastan.ui.components.AppleGroup
+import com.ricardo.dastan.ui.components.AppleSettingsSheet
+import com.ricardo.dastan.ui.components.AppleOption
+import com.ricardo.dastan.ui.components.AppleSlider
+import com.ricardo.dastan.ui.components.AppleSwitch
 import com.ricardo.dastan.ui.components.frostedGlass
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -97,7 +100,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 /**
- * 阅读页：目录侧边抽屉弹出、详情、更多（主题/字体/字号/行段/翻页/定位/搜索/
+ * 阅读页 v0.3：目录侧边扇形弹出、详情、更多（主题/字体/字号/行段/翻页/定位/搜索/
  * 音量键/常亮/时间电量/沉浸/点击动画/下拉书签/全屏下一页/背景遮罩跟随/状态栏导航栏/锁竖屏）。
  */
 @Composable
@@ -311,15 +314,13 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     val bgBitmap = remember(settings.bgImagePath) {
         val rel = settings.bgImagePath.substringBefore('#')
         if (rel.isBlank()) null else runCatching {
-            BitmapFactory.decodeFile(File(context.filesDir, rel).absolutePath) }.getOrNull()
+            ImageFiles.decode(File(context.filesDir, rel), 1440, 2200) }.getOrNull()
     }
     val pickBg = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
             val ok = withContext(Dispatchers.IO) { runCatching {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("无法读取")
-                val dir = File(context.filesDir, "bg").apply { mkdirs() }
-                File(dir, "reader-bg.img").writeBytes(bytes)
-            }.isSuccess }
+                ImageFiles.copy(context, uri, File(context.filesDir, "bg/reader-bg.img"))
+            }.getOrDefault(false) }
             if (ok) onSettings(settings.copy(bgImagePath = "bg/reader-bg.img#${System.currentTimeMillis()}"))
         }
     }
@@ -370,7 +371,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 }
             } else {
                 val ch = chs[chapterIndex.coerceIn(0, chs.lastIndex)]
-                // 顶部只保留章节标题；目录从左下角进度圆进入，侧边抽屉弹出。
+                // 顶部只保留章节标题；目录统一从底部中间进度区域进入。
                 Text(
                     text = ZhConvert.convert(ch.title, settings.zhMode),
                     color = fg,
@@ -470,6 +471,19 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                         })
                     }
 
+                    // 目录：底部中间进度区域点开的放射式扇形目录（恢复原设计，文字逐行旋转）。
+                    androidx.compose.animation.AnimatedVisibility(showToc, modifier = Modifier.matchParentSize(),
+                        enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
+                            .clickable { showToc = false }) {
+                            FanChapterDrawer(
+                                bookTitle = book.title,
+                                chapters = chs.mapIndexed { i, c -> FanChapter(c.title.ifBlank { "第 ${i + 1} 章" }, i == chapterIndex) },
+                                onChapterClick = { i -> save(); chapterIndex = i; pendingScroll = 0; showToc = false },
+                                modifier = Modifier.matchParentSize(),
+                            )
+                        }
+                    }
                 }
                 ReaderControlBar(
                     chapterIndex = chapterIndex,
@@ -487,23 +501,9 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 )
             }
         }
-        // 目录：正常目录式侧边抽屉，从左边缘滑入（替换扇形目录）。
-        chapters?.let { chs ->
-            SideChapterDrawer(
-                visible = showToc,
-                bookTitle = book.title,
-                chapterTitles = chs.mapIndexed { i, c ->
-                    ZhConvert.convert(c.title.ifBlank { "第 ${i + 1} 章" }, settings.zhMode)
-                },
-                currentIndex = chapterIndex.coerceIn(0, (chs.size - 1).coerceAtLeast(0)),
-                listState = tocListState,
-                onChapterClick = { i -> save(); chapterIndex = i; pendingScroll = 0; showToc = false },
-                onClose = { showToc = false },
-            )
-        }
     }
     editingExcerpt?.let { excerpt ->
-        AlertDialog(
+        AppleDialog(
             onDismissRequest = { editingExcerpt = null },
             title = { Text("阅读笔记", fontFamily = FontFamily.Serif) },
             text = {
@@ -528,7 +528,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         val totalChars = remember(chs) { chs.sumOf { it.text.length } }
         val mineBm = bookmarks.filter { it.bookId == book.id }.sortedByDescending { it.createdAt }
         val mineEx = excerpts.filter { it.bookId == book.id }.sortedByDescending { it.createdAt }
-        AlertDialog(onDismissRequest = { showDetail = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("详情") }, text = {
+        AppleDialog(onDismissRequest = { showDetail = false }, title = { Text("详情") }, text = {
             LazyColumn(Modifier.heightIn(max = 560.dp)) {
                 item {
                     Text("《${book.title}》· ${book.author} · ${book.format}", fontWeight = FontWeight.SemiBold)
@@ -588,8 +588,8 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     minOf(c.text.length, idx + searchQuery.length + 30)).replace("\n", " ")
             }.take(30)
         }
-        AlertDialog(onDismissRequest = { showMore = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("阅读设置") }, text = {
-            Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
+        AppleSettingsSheet(title = "阅读设置", onDismissRequest = { showMore = false }) {
+            Column(Modifier.fillMaxWidth()) {
                 // 原先常驻在底栏的翻章/详情/读完入口收进“更多”，不删除功能。
                 Text("阅读操作", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -608,40 +608,40 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 Text("主题", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("纸色","护眼","夜间").forEach { t ->
-                        FilterChip(settings.theme == t, { onSettings(settings.copy(theme = t)) }, label = { Text(t) })
+                        AppleOption(settings.theme == t, { onSettings(settings.copy(theme = t)) }, label = { Text(t) })
                     }
                 }
                 Text("繁简转换", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("原文","简体","繁体").forEach { m ->
-                        FilterChip(settings.zhMode == m, { onSettings(settings.copy(zhMode = m)) }, label = { Text(m) })
+                        AppleOption(settings.zhMode == m, { onSettings(settings.copy(zhMode = m)) }, label = { Text(m) })
                     }
                 }
                 Text("字体", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(settings.systemFontCompat, { onSettings(settings.copy(systemFontCompat = true)) },
+                    AppleOption(settings.systemFontCompat, { onSettings(settings.copy(systemFontCompat = true)) },
                         label = { Text("系统字体") })
-                    FilterChip(!settings.systemFontCompat, { onSettings(settings.copy(systemFontCompat = false)) },
+                    AppleOption(!settings.systemFontCompat, { onSettings(settings.copy(systemFontCompat = false)) },
                         label = { Text("宋体") })
                 }
                 Text("字号 ${settings.fontSizeSp.toInt()} sp")
-                Slider(settings.fontSizeSp, { onSettings(settings.copy(fontSizeSp = it)) }, valueRange = 14f..26f)
+                AppleSlider(settings.fontSizeSp, { onSettings(settings.copy(fontSizeSp = it)) }, valueRange = 14f..26f)
                 Text("行距 ${"%.1f".format(settings.lineHeight)} 倍")
-                Slider(settings.lineHeight, { onSettings(settings.copy(lineHeight = it)) }, valueRange = 1.3f..2.2f)
+                AppleSlider(settings.lineHeight, { onSettings(settings.copy(lineHeight = it)) }, valueRange = 1.3f..2.2f)
                 Text("段距 ${settings.paragraphSpacing.toInt()} 行")
-                Slider(settings.paragraphSpacing, { onSettings(settings.copy(paragraphSpacing = it)) },
+                AppleSlider(settings.paragraphSpacing, { onSettings(settings.copy(paragraphSpacing = it)) },
                     valueRange = 0f..3f, steps = 2)
                 Text("页边距 ${settings.horizontalMarginDp.toInt()} dp")
-                Slider(settings.horizontalMarginDp, { onSettings(settings.copy(horizontalMarginDp = it)) },
+                AppleSlider(settings.horizontalMarginDp, { onSettings(settings.copy(horizontalMarginDp = it)) },
                     valueRange = 12f..48f)
                 Text("翻页模式", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("滚动","点击翻页").forEach { m ->
-                        FilterChip(settings.pageMode == m, { onSettings(settings.copy(pageMode = m)) }, label = { Text(m) })
+                        AppleOption(settings.pageMode == m, { onSettings(settings.copy(pageMode = m)) }, label = { Text(m) })
                     }
                 }
                 Text("定位 ${(locate * 100).toInt()}%")
-                Slider(locate, { locate = it }, valueRange = 0f..1f,
+                AppleSlider(locate, { locate = it }, valueRange = 0f..1f,
                     onValueChangeFinished = {
                         val total = chapters?.size ?: 1
                         save(); chapterIndex = (locate * total).toInt().coerceIn(0, total - 1)
@@ -656,6 +656,8 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                             save(); chapterIndex = i; pendingScroll = 0; showMore = false
                         }.padding(vertical = 6.dp), maxLines = 2)
                 }
+                Spacer(Modifier.height(16.dp))
+                AppleGroup {
                 MoreToggle("音量键翻页", settings.volumeKeyPage) { onSettings(settings.copy(volumeKeyPage = it)) }
                 MoreToggle("屏幕常亮", settings.keepScreenOn) { onSettings(settings.copy(keepScreenOn = it)) }
                 MoreToggle("显示时间电量", settings.showTimeBattery) { onSettings(settings.copy(showTimeBattery = it)) }
@@ -664,24 +666,28 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 MoreToggle("下拉书签", settings.pullBookmark) { onSettings(settings.copy(pullBookmark = it)) }
                 MoreToggle("全屏点击下一页", settings.fullscreenNext) { onSettings(settings.copy(fullscreenNext = it)) }
                 MoreToggle("背景跟随滚动", settings.bgFollow) { onSettings(settings.copy(bgFollow = it)) }
+                }
+                Spacer(Modifier.height(12.dp))
                 Text("背景图遮罩 ${"%.2f".format(settings.bgMask)}")
-                Slider(settings.bgMask, { onSettings(settings.copy(bgMask = it)) }, valueRange = 0f..0.9f)
+                AppleSlider(settings.bgMask, { onSettings(settings.copy(bgMask = it)) }, valueRange = 0f..0.9f)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { pickBg.launch(arrayOf("image/*")) }) { Text("选背景图") }
                     if (settings.bgImagePath.isNotBlank())
                         OutlinedButton(onClick = { onSettings(settings.copy(bgImagePath = "")) }) { Text("清除背景") }
                 }
                 // 状态栏写死隐藏（顶部拉下临时显示），不再提供开关
-                MoreToggle("显示导航栏", settings.showNavBar) { onSettings(settings.copy(showNavBar = it)) }
-                MoreToggle("锁定竖屏", settings.lockPortrait) { onSettings(settings.copy(lockPortrait = it)) }
+                AppleGroup {
+                    MoreToggle("显示导航栏", settings.showNavBar) { onSettings(settings.copy(showNavBar = it)) }
+                    MoreToggle("锁定竖屏", settings.lockPortrait) { onSettings(settings.copy(lockPortrait = it)) }
+                }
+                Spacer(Modifier.height(24.dp))
             }
-        }, confirmButton = { TextButton(onClick = { showMore = false }) { Text("关闭") } })
+        }
     }
 }
 
-/** 阅读页底部（依布拉音 2026-12-27）：
- *  左下角进度圆（原长条进度改成圆，功能不变：点按打开目录，环上显示进度、圆心显示百分比）；
- *  旁边返回圆钮；右下角设置圆钮（打开阅读设置）。黑白玻璃。 */
+/** 阅读页底部：返回、可点的进度/目录区域、更多。
+ *  浅色磨砂玻璃悬浮浮层（与系统主题分开控制，夜间阅读也保持浅玻璃+深字）。 */
 @Composable
 private fun ReaderControlBar(
     chapterIndex: Int,
@@ -698,88 +704,60 @@ private fun ReaderControlBar(
     onToggleToc: () -> Unit,
 ) {
     val glassFg = FrostedGlass.onGlass
-    val ringColor = FrostedGlass.accent // Canvas 绘制 lambda 非 @Composable，先在组合期取好
-    val fraction = progress.coerceIn(0f, 1f)
-    val animatedFraction by animateFloatAsState(fraction, tween(350), label = "progressRing")
-    Row(
+    Box(
         Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Bottom,
+            .padding(horizontal = 14.dp, vertical = 8.dp)
     ) {
-        // 左下角：进度圆（点开目录）
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Box(
-                Modifier.size(64.dp)
-                    .frostedGlass(CircleShape, elevation = 12.dp)
-                    .clickable { onToggleToc() },
-                contentAlignment = Alignment.Center,
+        Row(
+            Modifier.fillMaxWidth()
+                .frostedGlass(RoundedCornerShape(26.dp), elevation = 12.dp)
+                .padding(horizontal = 4.dp, vertical = 3.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            IconButton(onClick = onBack) {
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = glassFg.copy(alpha = 0.78f))
+            }
+            Column(
+                Modifier
+                    .weight(1f)
+                    .heightIn(min = 48.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .clickable { onToggleToc() }
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalArrangement = Arrangement.Center,
             ) {
-                Canvas(Modifier.size(52.dp)) {
-                    val stroke = 3.dp.toPx()
-                    val inset = stroke / 2f
-                    val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
-                    drawArc(
-                        color = glassFg.copy(alpha = 0.14f),
-                        startAngle = -90f, sweepAngle = 360f, useCenter = false,
-                        topLeft = Offset(inset, inset), size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round),
-                    )
-                    if (animatedFraction > 0f) {
-                        drawArc(
-                            color = ringColor,
-                            startAngle = -90f, sweepAngle = 360f * animatedFraction, useCenter = false,
-                            topLeft = Offset(inset, inset), size = arcSize,
-                            style = Stroke(width = stroke, cap = StrokeCap.Round),
-                        )
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("${chapterIndex + 1} / $total · ${(progress.coerceIn(0f, 1f) * 100).toInt()}%", color = glassFg.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.weight(1f))
+                    if (showTimeBattery) {
+                        Text("$clock · $battery%", color = FrostedGlass.onGlassMuted, fontSize = 10.sp)
+                        Spacer(Modifier.width(10.dp))
                     }
                 }
-                Text(
-                    "${(fraction * 100).toInt()}%",
-                    color = glassFg.copy(alpha = 0.92f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Spacer(Modifier.height(7.dp))
+                Box(Modifier.fillMaxWidth().height(2.5.dp).clip(CircleShape).background(glassFg.copy(alpha = 0.14f))) {
+                    val fraction = progress.coerceIn(0f, 1f)
+                    if (fraction > 0f) {
+                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(FrostedGlass.accent))
+                    }
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            Text("${chapterIndex + 1} / $total", color = fg.copy(alpha = 0.65f), fontSize = 11.sp)
-        }
-        Spacer(Modifier.width(12.dp))
-        // 返回
-        Box(
-            Modifier.size(48.dp)
-                .frostedGlass(CircleShape, elevation = 10.dp)
-                .clickable { onBack() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回",
-                tint = glassFg.copy(alpha = 0.82f), modifier = Modifier.size(22.dp))
-        }
-        Spacer(Modifier.weight(1f))
-        if (showTimeBattery) {
-            Text("$clock · $battery%", color = fg.copy(alpha = 0.55f), fontSize = 11.sp,
-                modifier = Modifier.padding(bottom = 6.dp))
-            Spacer(Modifier.weight(1f))
-        }
-        // 右下角：设置
-        Box(
-            Modifier.size(56.dp)
-                .frostedGlass(CircleShape, elevation = 12.dp)
-                .clickable { onMore() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.Outlined.Settings, contentDescription = "阅读设置",
-                tint = glassFg.copy(alpha = 0.88f), modifier = Modifier.size(26.dp))
+            IconButton(onClick = onMore) {
+                Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = glassFg.copy(alpha = 0.78f))
+            }
         }
     }
 }
 
 @Composable
 private fun MoreToggle(title: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f))
-        Switch(checked, onChange)
+        AppleSwitch(checked, onChange)
     }
+    HorizontalDivider(Modifier.padding(start = 14.dp), thickness = 0.5.dp,
+        color = MaterialTheme.colorScheme.outlineVariant)
 }
 private fun batteryPercent(context: Context): Int {
     val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))

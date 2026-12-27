@@ -44,6 +44,7 @@ fun AmbientBackdrop(modifier: Modifier = Modifier, glow: Color? = null) {
     val lavender = scheme.onBackground
     val gold = scheme.onBackground
     Canvas(modifier.fillMaxSize()) {
+        if (size.width <= 0f || size.height <= 0f) return@Canvas
         // 底色纵深渐变
         drawRect(Brush.verticalGradient(listOf(
             base,

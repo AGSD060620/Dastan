@@ -18,7 +18,10 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.ricardo.dastan.data.*
@@ -51,11 +55,9 @@ import java.util.UUID
 fun DastanApp() {
     val context = LocalContext.current
     var notice by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope {
-        CoroutineExceptionHandler { _, e ->
-            notice = "出错了：${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}"
-        }
-    }
+    val scope = rememberCoroutineScope(CoroutineExceptionHandler { _, e ->
+        notice = "出错了：${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}"
+    })
     val repo = remember { JsonBookRepository(context) }
     var books by remember { mutableStateOf(repo.loadBooks()) }
     var bookmarks by remember { mutableStateOf(repo.loadBookmarks()) }
@@ -66,11 +68,16 @@ fun DastanApp() {
     var reading by remember { mutableStateOf<Book?>(null) }
     var pendingBookmark by remember { mutableStateOf<Bookmark?>(null) }
     var backupIncludeFiles by remember { mutableStateOf(true) }
+    var importing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         CrashLog.consume(context)?.let { notice = "上次闪退原因：$it" }
     }
     LaunchedEffect(notice) {
         if (notice != null) { delay(3200); notice = null }
+    }
+    LaunchedEffect(settings) {
+        delay(300)
+        withContext(Dispatchers.IO) { repo.saveSettings(settings) }
     }
     fun persist() { repo.saveBooks(books) }
     fun autoBackupNow(forceUri: String? = null) {
@@ -94,13 +101,15 @@ fun DastanApp() {
         val updated = b.copy(lastReadAt = System.currentTimeMillis())
         books = books.map { if (it.id == b.id) updated else it }; persist(); reading = updated
     }
-    // 多本书导入（依布拉音 2026-12-27）：文件选择器可多选，逐本导入、汇总结果。
-    // 单本逻辑抽成 importOne：全程兜底，任何一步出错只返回失败，绝不闪退。
-    suspend fun importOne(uri: Uri, existing: List<Book>): Result<Book> {
+    val importBook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            if (importing) { notice = "正在导入，请稍候"; return@launch }
+            importing = true
+            // 全程兜底：查询/权限/复制/解析/落盘任何一步出错都只提示，绝不闪退。
             try {
-                runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                notice = "正在导入…"
                 var name = "未命名"; var sizeBytes = -1L
-                runCatching {
+                withContext(Dispatchers.IO) { runCatching {
                     context.contentResolver.query(uri, null, null, null, null)?.use { c ->
                         if (c.moveToFirst()) {
                             val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
@@ -109,8 +118,14 @@ fun DastanApp() {
                             if (si >= 0 && !c.isNull(si)) sizeBytes = c.getLong(si)
                         }
                     }
+                } }
+                if (name == "未命名") {
+                    name = uri.lastPathSegment?.substringAfterLast('/')?.substringAfterLast(':')
+                        ?.takeIf { it.isNotBlank() } ?: name
                 }
-                val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+                val mime = withContext(Dispatchers.IO) {
+                    runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+                }
                 val lower = name.lowercase()
                 val fmt = when {
                     lower.endsWith(".epub") || mime == "application/epub+zip" -> "EPUB"
@@ -118,26 +133,11 @@ fun DastanApp() {
                     else -> null
                 }
                 if (fmt == null) {
-                    return Result.failure(IllegalArgumentException("只支持 TXT / EPUB"))
+                    notice = "只支持 TXT / EPUB，这份文件导入不了"
+                    return@launch
                 }
-                if (sizeBytes == 0L) { return Result.failure(IllegalArgumentException("文件是空的")) }
-                if (sizeBytes > 300L * 1024 * 1024) {
-                    return Result.failure(IllegalArgumentException("文件太大了（超过 300MB）"))
-                }
-                // 重复导入比对（依布拉音 2026-12-27）：同格式 + 书名/作者相同 + 大小相同（或旧记录无大小）
-                // 即判重复，提示并导入失败，不重复入库。先用文件名粗比，元数据提取后再精比一次。
-                fun norm(t: String) = t.trim().lowercase()
-                    .replace(Regex("[\\s《》〈〉【】\\[\\]（）()·・_-]"), "")
-                fun isDuplicate(title: String, author: String, size: Long): Book? =
-                    existing.firstOrNull { b ->
-                        b.format == fmt && norm(b.title) == norm(title) &&
-                            (author.isBlank() || norm(b.author) == norm(author)) &&
-                            (b.fileSize <= 0L || size <= 0L || b.fileSize == size)
-                    }
-                isDuplicate(name.substringBeforeLast('.'), "", sizeBytes)?.let { dup ->
-                    return Result.failure(IllegalStateException(
-                        "《${dup.title}》已在藏书中，重复导入失败"))
-                }
+                if (sizeBytes == 0L) { notice = "这份文件是空的，导入不了"; return@launch }
+                if (sizeBytes > 300L * 1024 * 1024) { notice = "文件太大了（超过 300MB），导入不了"; return@launch }
                 val id = UUID.randomUUID().toString()
                 val curSettings = settings
                 val result = withContext(Dispatchers.IO) { runCatching {
@@ -161,9 +161,7 @@ fun DastanApp() {
                             }
                         }
                         if (fmt == "EPUB") {
-                            val head = ByteArray(2)
-                            val ok = runCatching { dest.inputStream().use { it.read(head) == 2 } }.getOrDefault(false)
-                            if (!ok || head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte())
+                            if (!BookParser.isEpubFile(dest))
                                 error("这份文件不是有效的 EPUB")
                         }
                         var title = name.substringBeforeLast('.').ifBlank { "未命名" }
@@ -192,52 +190,33 @@ fun DastanApp() {
                                 generateTxtCover(File(cdir, coverPath), title, author, coverColor)
                             }
                         }.onFailure { coverPath = "" }
-                        val actualSize = dest.length()
-                        isDuplicate(title, author, actualSize)?.let { dup ->
-                            runCatching { dest.delete() }
-                            if (coverPath.isNotBlank()) runCatching {
-                                File(File(context.filesDir, "covers"), coverPath).delete() }
-                            error("《${dup.title}》已在藏书中，重复导入失败")
-                        }
                         Book(id, title, author, fmt, uri.toString(),
-                            coverColor = coverColor, fileName = fileName, coverPath = coverPath,
-                            fileSize = actualSize)
+                            coverColor = coverColor, fileName = fileName, coverPath = coverPath)
                     } catch (t: Throwable) {
                         runCatching { dest.delete() }
                         throw t
                     }
                 } }
-                return result
+                result.onSuccess { book ->
+                    val next = books + book
+                    try {
+                        repo.commitBooks(next)
+                        books = next
+                        notice = "已导入《${book.title}》"
+                    } catch (e: Exception) {
+                        File(context.filesDir, "books/${book.fileName}").delete()
+                        if (book.coverPath.isNotBlank()) File(context.filesDir, "covers/${book.coverPath}").delete()
+                        notice = "导入失败，无法保存书籍"
+                    }
+                }.onFailure { e ->
+                    notice = "导入失败：${e.message?.takeIf { it.isNotBlank() } ?: "文件读不了，换一份试试"}"
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                return Result.failure(t)
-            }
-    }
-    val importBook = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
-        if (uris.isNotEmpty()) scope.launch {
-            val imported = mutableListOf<Book>()
-            var failed = 0
-            var firstError: String? = null
-            uris.forEachIndexed { index, uri ->
-                notice = if (uris.size > 1) "正在导入 ${index + 1}/${uris.size}…" else "正在导入…"
-                importOne(uri, books + imported).onSuccess { imported += it }.onFailure { e ->
-                    failed++
-                    if (firstError == null) {
-                        firstError = e.message?.takeIf { it.isNotBlank() } ?: "文件读不了"
-                    }
-                }
-            }
-            if (imported.isNotEmpty()) {
-                books = books + imported
-                runCatching { persist() }
-            }
-            notice = when {
-                failed == 0 && imported.size == 1 -> "已导入《${imported.first().title}》"
-                failed == 0 -> "已导入 ${imported.size} 本书"
-                imported.isEmpty() -> "导入失败：${firstError ?: "文件读不了，换一份试试"}"
-                else -> "已导入 ${imported.size} 本，${failed} 本失败（${firstError ?: "文件读不了"}）"
+                notice = "导入失败：${t.message?.takeIf { it.isNotBlank() } ?: "文件读不了，换一份试试"}"
+            } finally {
+                importing = false
             }
         }
     }
@@ -291,7 +270,7 @@ fun DastanApp() {
             val current = books.firstOrNull { it.id == reading!!.id } ?: reading!!
             ReaderScreen(current, settings, bookmarks, excerpts, totalReadSeconds,
                 initialBookmark = pendingBookmark,
-                onSettings = { settings = it; repo.saveSettings(it) },
+                onSettings = { settings = it },
                 onSaveProgress = { ch, scroll, prog ->
                     books = books.map { if (it.id == current.id) {
                         val done = it.finished || prog >= 0.999f
@@ -342,8 +321,18 @@ fun DastanApp() {
                     label = "mainPages",
                 ) { page ->
                     when (page) {
-                    0 -> ShelfScreen(books.maxByOrNull { it.lastReadAt } ?: SAMPLE_BOOK) { openBook(it) }
-                    1 -> LibraryScreen(books, settings,
+                    0 -> {
+                        val lastBook = books.maxByOrNull { it.lastReadAt }
+                        if (lastBook != null) ShelfScreen(lastBook) { openBook(it) }
+                        else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Text("书架还空着", style = MaterialTheme.typography.titleLarge)
+                                Spacer(Modifier.height(12.dp))
+                                Button(onClick = { tab = 1 }) { Text("前往藏书") }
+                            }
+                        }
+                    }
+                    1 -> LibraryScreen(books, importing,
                         onImport = { runCatching { importBook.launch(arrayOf("*/*")) }.onFailure { notice = "文件选择器打不开：${it.message ?: it.javaClass.simpleName}" } },
                         onOpen = { openBook(it) },
                         onDelete = { b ->
@@ -355,10 +344,9 @@ fun DastanApp() {
                                 if (b.coverPath.isNotBlank()) File(context.filesDir, "covers/${b.coverPath}").delete()
                             }
                             notice = "已删除《${b.title}》"
-                        },
-                        onProfile = { tab = 2 })
+                        })
                     else -> ProfileScreen(settings,
-                        onSettings = { settings = it; repo.saveSettings(it) },
+                        onSettings = { settings = it },
                         books = books, excerpts = excerpts, totalReadSeconds = totalReadSeconds,
                         bookmarks = bookmarks,
                         onDeleteExcerpt = { ex -> excerpts = excerpts.filter { it.id != ex.id }; repo.saveExcerpts(excerpts) },
