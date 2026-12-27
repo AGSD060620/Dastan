@@ -31,12 +31,7 @@ private data class Dust(val x: Float, val y: Float, val r: Float, val phase: Flo
 fun AmbientBackdrop(modifier: Modifier = Modifier, glow: Color? = null) {
     val scheme = MaterialTheme.colorScheme
     val dark = scheme.background.luminance() < 0.5f
-    val transition = rememberInfiniteTransition(label = "ambient")
-    val drift by transition.animateFloat(
-        initialValue = 0f, targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(26000, easing = LinearEasing), RepeatMode.Reverse),
-        label = "drift",
-    )
+    val drift = 0.35f
     val dust = remember {
         val rnd = Random(20261227)
         List(84) {

@@ -111,9 +111,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
                         listOf(visual.glowColor.copy(alpha = 0.42f), Color.Transparent),
                         center = c, radius = r), radius = r, center = c)
                     // 地面椭圆光斑
-                    drawOval(Brush.radialGradient(
-                        listOf(visual.glowColor.copy(alpha = 0.30f), Color.Transparent),
-                        center = Offset(c.x, size.height * 0.90f), radius = size.width * 0.34f),
+                    drawOval(visual.glowColor.copy(alpha = 0.18f),
                         topLeft = Offset(c.x - size.width * 0.34f, size.height * 0.90f - 16.dp.toPx()),
                         size = Size(size.width * 0.68f, 32.dp.toPx()))
                 }
@@ -147,7 +145,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
                             Size(size.width - stroke, size.height - stroke),
                             style = Stroke(stroke, cap = StrokeCap.Round))
                         if (book.progress > 0f) drawArc(
-                            Brush.sweepGradient(listOf(accent, ink.copy(alpha = 0.45f), accent)),
+                            accent,
                             -90f, 360f * book.progress.coerceIn(0f, 1f), false,
                             Offset(stroke / 2, stroke / 2),
                             Size(size.width - stroke, size.height - stroke),

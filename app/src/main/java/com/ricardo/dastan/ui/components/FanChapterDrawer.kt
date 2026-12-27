@@ -95,11 +95,7 @@ fun FanChapterDrawer(
                 val r = radius.toPx()
                 val origin = Offset(0f, size.height / 2f)
                 // 扇面玻璃盘：淡紫径向光晕
-                drawCircle(
-                    androidx.compose.ui.graphics.Brush.radialGradient(
-                        listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.0f)),
-                        center = origin, radius = r * 1.9f),
-                    radius = r * 1.9f, center = origin)
+                drawCircle(accent.copy(alpha = 0.07f), radius = r * 1.9f, center = origin)
                 // 双轨道
                 drawArc(line, -64f, 128f, false, Offset(-r, origin.y - r),
                     androidx.compose.ui.geometry.Size(r * 2, r * 2), style = Stroke(1.dp.toPx()))
