@@ -24,6 +24,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -43,7 +44,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -54,6 +55,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -78,8 +81,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import com.ricardo.dastan.VolumeKeyHandler
 import com.ricardo.dastan.data.*
 import com.ricardo.dastan.ui.profile.formatDuration
-import com.ricardo.dastan.ui.components.FanChapter
-import com.ricardo.dastan.ui.components.FanChapterDrawer
+import com.ricardo.dastan.ui.components.SideChapterDrawer
 import com.ricardo.dastan.ui.components.FrostedGlass
 import com.ricardo.dastan.ui.components.frostedGlass
 import kotlinx.coroutines.Dispatchers
@@ -95,7 +97,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 /**
- * 阅读页 v0.3：目录侧边扇形弹出、详情、更多（主题/字体/字号/行段/翻页/定位/搜索/
+ * 阅读页：目录侧边抽屉弹出、详情、更多（主题/字体/字号/行段/翻页/定位/搜索/
  * 音量键/常亮/时间电量/沉浸/点击动画/下拉书签/全屏下一页/背景遮罩跟随/状态栏导航栏/锁竖屏）。
  */
 @Composable
@@ -368,7 +370,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 }
             } else {
                 val ch = chs[chapterIndex.coerceIn(0, chs.lastIndex)]
-                // 顶部只保留章节标题；目录统一从底部中间进度区域进入。
+                // 顶部只保留章节标题；目录从左下角进度圆进入，侧边抽屉弹出。
                 Text(
                     text = ZhConvert.convert(ch.title, settings.zhMode),
                     color = fg,
@@ -468,19 +470,6 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                         })
                     }
 
-                    // 目录：底部中间进度区域点开的放射式扇形目录（恢复原设计，文字逐行旋转）。
-                    androidx.compose.animation.AnimatedVisibility(showToc, modifier = Modifier.matchParentSize(),
-                        enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
-                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
-                            .clickable { showToc = false }) {
-                            FanChapterDrawer(
-                                bookTitle = book.title,
-                                chapters = chs.mapIndexed { i, c -> FanChapter(c.title.ifBlank { "第 ${i + 1} 章" }, i == chapterIndex) },
-                                onChapterClick = { i -> save(); chapterIndex = i; pendingScroll = 0; showToc = false },
-                                modifier = Modifier.matchParentSize(),
-                            )
-                        }
-                    }
                 }
                 ReaderControlBar(
                     chapterIndex = chapterIndex,
@@ -497,6 +486,20 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     onToggleToc = { showToc = !showToc },
                 )
             }
+        }
+        // 目录：正常目录式侧边抽屉，从左边缘滑入（替换扇形目录）。
+        chapters?.let { chs ->
+            SideChapterDrawer(
+                visible = showToc,
+                bookTitle = book.title,
+                chapterTitles = chs.mapIndexed { i, c ->
+                    ZhConvert.convert(c.title.ifBlank { "第 ${i + 1} 章" }, settings.zhMode)
+                },
+                currentIndex = chapterIndex.coerceIn(0, (chs.size - 1).coerceAtLeast(0)),
+                listState = tocListState,
+                onChapterClick = { i -> save(); chapterIndex = i; pendingScroll = 0; showToc = false },
+                onClose = { showToc = false },
+            )
         }
     }
     editingExcerpt?.let { excerpt ->
@@ -585,7 +588,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     minOf(c.text.length, idx + searchQuery.length + 30)).replace("\n", " ")
             }.take(30)
         }
-        AlertDialog(onDismissRequest = { showMore = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("更多") }, text = {
+        AlertDialog(onDismissRequest = { showMore = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("阅读设置") }, text = {
             Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
                 // 原先常驻在底栏的翻章/详情/读完入口收进“更多”，不删除功能。
                 Text("阅读操作", fontWeight = FontWeight.SemiBold)
@@ -676,8 +679,9 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     }
 }
 
-/** 阅读页底部：返回、可点的进度/目录区域、更多。
- *  浅色磨砂玻璃悬浮浮层（与系统主题分开控制，夜间阅读也保持浅玻璃+深字）。 */
+/** 阅读页底部（依布拉音 2026-12-27）：
+ *  左下角进度圆（原长条进度改成圆，功能不变：点按打开目录，环上显示进度、圆心显示百分比）；
+ *  旁边返回圆钮；右下角设置圆钮（打开阅读设置）。黑白玻璃。 */
 @Composable
 private fun ReaderControlBar(
     chapterIndex: Int,
@@ -694,47 +698,76 @@ private fun ReaderControlBar(
     onToggleToc: () -> Unit,
 ) {
     val glassFg = FrostedGlass.onGlass
-    Box(
+    val fraction = progress.coerceIn(0f, 1f)
+    val animatedFraction by animateFloatAsState(fraction, tween(350), label = "progressRing")
+    Row(
         Modifier.fillMaxWidth().navigationBarsPadding()
-            .padding(horizontal = 14.dp, vertical = 8.dp)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.Bottom,
     ) {
-        Row(
-            Modifier.fillMaxWidth()
-                .frostedGlass(RoundedCornerShape(26.dp), elevation = 12.dp)
-                .padding(horizontal = 4.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回", tint = glassFg.copy(alpha = 0.78f))
-            }
-            Column(
-                Modifier
-                    .weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(18.dp))
-                    .clickable { onToggleToc() }
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
-                verticalArrangement = Arrangement.Center,
+        // 左下角：进度圆（点开目录）
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.size(64.dp)
+                    .frostedGlass(CircleShape, elevation = 12.dp)
+                    .clickable { onToggleToc() },
+                contentAlignment = Alignment.Center,
             ) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${chapterIndex + 1} / $total · ${(progress.coerceIn(0f, 1f) * 100).toInt()}%", color = glassFg.copy(alpha = 0.85f), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    Spacer(Modifier.weight(1f))
-                    if (showTimeBattery) {
-                        Text("$clock · $battery%", color = FrostedGlass.onGlassMuted, fontSize = 10.sp)
-                        Spacer(Modifier.width(10.dp))
+                Canvas(Modifier.size(52.dp)) {
+                    val stroke = 3.dp.toPx()
+                    val inset = stroke / 2f
+                    val arcSize = androidx.compose.ui.geometry.Size(size.width - stroke, size.height - stroke)
+                    drawArc(
+                        color = glassFg.copy(alpha = 0.14f),
+                        startAngle = -90f, sweepAngle = 360f, useCenter = false,
+                        topLeft = Offset(inset, inset), size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round),
+                    )
+                    if (animatedFraction > 0f) {
+                        drawArc(
+                            color = FrostedGlass.accent,
+                            startAngle = -90f, sweepAngle = 360f * animatedFraction, useCenter = false,
+                            topLeft = Offset(inset, inset), size = arcSize,
+                            style = Stroke(width = stroke, cap = StrokeCap.Round),
+                        )
                     }
                 }
-                Spacer(Modifier.height(7.dp))
-                Box(Modifier.fillMaxWidth().height(2.5.dp).clip(CircleShape).background(glassFg.copy(alpha = 0.14f))) {
-                    val fraction = progress.coerceIn(0f, 1f)
-                    if (fraction > 0f) {
-                        Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape).background(FrostedGlass.accent))
-                    }
-                }
+                Text(
+                    "${(fraction * 100).toInt()}%",
+                    color = glassFg.copy(alpha = 0.92f),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
             }
-            IconButton(onClick = onMore) {
-                Icon(Icons.Outlined.MoreVert, contentDescription = "更多", tint = glassFg.copy(alpha = 0.78f))
-            }
+            Spacer(Modifier.height(4.dp))
+            Text("${chapterIndex + 1} / $total", color = fg.copy(alpha = 0.65f), fontSize = 11.sp)
+        }
+        Spacer(Modifier.width(12.dp))
+        // 返回
+        Box(
+            Modifier.size(48.dp)
+                .frostedGlass(CircleShape, elevation = 10.dp)
+                .clickable { onBack() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回",
+                tint = glassFg.copy(alpha = 0.82f), modifier = Modifier.size(22.dp))
+        }
+        Spacer(Modifier.weight(1f))
+        if (showTimeBattery) {
+            Text("$clock · $battery%", color = fg.copy(alpha = 0.55f), fontSize = 11.sp,
+                modifier = Modifier.padding(bottom = 6.dp))
+            Spacer(Modifier.weight(1f))
+        }
+        // 右下角：设置
+        Box(
+            Modifier.size(56.dp)
+                .frostedGlass(CircleShape, elevation = 12.dp)
+                .clickable { onMore() },
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Outlined.Settings, contentDescription = "阅读设置",
+                tint = glassFg.copy(alpha = 0.88f), modifier = Modifier.size(26.dp))
         }
     }
 }

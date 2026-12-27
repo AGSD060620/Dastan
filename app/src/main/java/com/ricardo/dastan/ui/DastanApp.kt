@@ -94,11 +94,10 @@ fun DastanApp() {
         val updated = b.copy(lastReadAt = System.currentTimeMillis())
         books = books.map { if (it.id == b.id) updated else it }; persist(); reading = updated
     }
-    val importBook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
-        if (uri != null) scope.launch {
-            // 全程兜底：查询/权限/复制/解析/落盘任何一步出错都只提示，绝不闪退。
+    // 多本书导入（依布拉音 2026-12-27）：文件选择器可多选，逐本导入、汇总结果。
+    // 单本逻辑抽成 importOne：全程兜底，任何一步出错只返回失败，绝不闪退。
+    suspend fun importOne(uri: Uri): Result<Book> {
             try {
-                notice = "正在导入…"
                 runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 var name = "未命名"; var sizeBytes = -1L
                 runCatching {
@@ -119,11 +118,12 @@ fun DastanApp() {
                     else -> null
                 }
                 if (fmt == null) {
-                    notice = "只支持 TXT / EPUB，这份文件导入不了"
-                    return@launch
+                    return Result.failure(IllegalArgumentException("只支持 TXT / EPUB"))
                 }
-                if (sizeBytes == 0L) { notice = "这份文件是空的，导入不了"; return@launch }
-                if (sizeBytes > 300L * 1024 * 1024) { notice = "文件太大了（超过 300MB），导入不了"; return@launch }
+                if (sizeBytes == 0L) { return Result.failure(IllegalArgumentException("文件是空的")) }
+                if (sizeBytes > 300L * 1024 * 1024) {
+                    return Result.failure(IllegalArgumentException("文件太大了（超过 300MB）"))
+                }
                 val id = UUID.randomUUID().toString()
                 val curSettings = settings
                 val result = withContext(Dispatchers.IO) { runCatching {
@@ -185,17 +185,37 @@ fun DastanApp() {
                         throw t
                     }
                 } }
-                result.onSuccess { book ->
-                    books = books + book
-                    runCatching { persist() }
-                    notice = "已导入《${book.title}》"
-                }.onFailure { e ->
-                    notice = "导入失败：${e.message?.takeIf { it.isNotBlank() } ?: "文件读不了，换一份试试"}"
-                }
+                return result
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (t: Throwable) {
-                notice = "导入失败：${t.message?.takeIf { it.isNotBlank() } ?: "文件读不了，换一份试试"}"
+                return Result.failure(t)
+            }
+    }
+    val importBook = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
+        if (uris.isNotEmpty()) scope.launch {
+            val imported = mutableListOf<Book>()
+            var failed = 0
+            var firstError: String? = null
+            uris.forEachIndexed { index, uri ->
+                notice = if (uris.size > 1) "正在导入 ${index + 1}/${uris.size}…" else "正在导入…"
+                importOne(uri).onSuccess { imported += it }.onFailure { e ->
+                    failed++
+                    if (firstError == null) {
+                        firstError = e.message?.takeIf { it.isNotBlank() } ?: "文件读不了"
+                    }
+                }
+            }
+            if (imported.isNotEmpty()) {
+                books = books + imported
+                runCatching { persist() }
+            }
+            notice = when {
+                failed == 0 && imported.size == 1 -> "已导入《${imported.first().title}》"
+                failed == 0 -> "已导入 ${imported.size} 本书"
+                imported.isEmpty() -> "导入失败：${firstError ?: "文件读不了，换一份试试"}"
+                else -> "已导入 ${imported.size} 本，${failed} 本失败（${firstError ?: "文件读不了"}）"
             }
         }
     }

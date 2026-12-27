@@ -8,6 +8,17 @@ def ksProps = new Properties()
 def ksFile = rootProject.file('keystore.properties')
 if (ksFile.exists()) ksProps.load(new FileInputStream(ksFile))
 def ksPath = System.getenv('DASTAN_KEYSTORE_PATH') ?: ksProps.getProperty('storeFile')
+// CI 统一签名：GitHub Secrets 里存 keystore 的 base64（DASTAN_KEYSTORE_BASE64），
+// 构建时解码到临时文件（*.p12 已在 .gitignore，绝不入公开仓），Release 包即与固定签名一致、可覆盖安装。
+def ksB64 = System.getenv('DASTAN_KEYSTORE_BASE64')
+if (!ksPath && ksB64) {
+    def decoded = rootProject.file('.dastan-release.p12')
+    decoded.bytes = ksB64.replaceAll('\\s', '').decodeBase64()
+    ksPath = decoded.absolutePath
+}
+if (!ksPath) {
+    println 'WARNING: 未配置固定签名（DASTAN_KEYSTORE_*），本次构建用 debug 签名，与固定签名版不能互相覆盖安装。'
+}
 def ksPass = System.getenv('DASTAN_KEYSTORE_PASSWORD') ?: ksProps.getProperty('storePassword')
 def ksAlias = System.getenv('DASTAN_KEY_ALIAS') ?: ksProps.getProperty('keyAlias')
 def ksKeyPass = System.getenv('DASTAN_KEY_PASSWORD') ?: ksProps.getProperty('keyPassword')
@@ -19,8 +30,8 @@ android {
         applicationId = "com.ricardo.dastan"
         minSdk = 24
         targetSdk = 36
-    versionCode 11
-    versionName "0.8.3"
+    versionCode 12
+    versionName "0.8.4"
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
