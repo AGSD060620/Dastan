@@ -9,11 +9,22 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.PersonOutline
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.ViewCarousel
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -58,6 +69,7 @@ fun LibraryScreen(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
     var toDelete by remember { mutableStateOf<Book?>(null) }
+    var gridMode by remember { mutableStateOf(false) }
     val avatar = remember(settings.avatarPath) {
         val rel = settings.avatarPath.substringBefore('#')
         if (rel.isBlank()) null else runCatching {
@@ -88,13 +100,9 @@ fun LibraryScreen(
             IconButton(onClick = onImport) {
                 Icon(Icons.Outlined.Add, "导入 TXT / EPUB", tint = ink, modifier = Modifier.size(24.dp))
             }
-            IconButton(onClick = onProfile) {
-                if (avatar != null) {
-                    Image(avatar.asImageBitmap(), "我的", Modifier.size(28.dp).clip(CircleShape),
-                        contentScale = ContentScale.Crop)
-                } else {
-                    Icon(Icons.Outlined.PersonOutline, "我的", tint = ink, modifier = Modifier.size(24.dp))
-                }
+            IconButton(onClick = { gridMode = !gridMode }) {
+                Icon(if (gridMode) Icons.Outlined.ViewCarousel else Icons.Outlined.GridView,
+                    if (gridMode) "大封面式" else "网格式", tint = ink, modifier = Modifier.size(24.dp))
             }
         }
         if (shown.isEmpty()) {
@@ -111,6 +119,40 @@ fun LibraryScreen(
                 }
             }
         } else {
+          AnimatedContent(
+            targetState = gridMode,
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                (fadeIn(tween(380)) + scaleIn(tween(380), initialScale = 0.96f)) togetherWith
+                    (fadeOut(tween(260)) + scaleOut(tween(260), targetScale = 1.04f))
+            },
+            label = "libraryLayout",
+          ) { grid ->
+            if (grid) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(3),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    items(shown, key = { it.id }) { book ->
+                        Column(Modifier.combinedClickable(
+                            onClick = { onOpen(book) },
+                            onLongClick = { toDelete = book },
+                        )) {
+                            ShelfCover(book, rememberBookCoverVisual(book),
+                                Modifier.fillMaxWidth().aspectRatio(0.70f))
+                            Spacer(Modifier.height(6.dp))
+                            Text(book.title, color = ink, fontSize = 12.sp, lineHeight = 16.sp,
+                                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (book.author.isNotBlank()) Text(book.author, color = muted, fontSize = 10.sp,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            } else {
+              Column(Modifier.fillMaxSize()) {
             val pager = rememberPagerState(pageCount = { shown.size })
             val scope = rememberCoroutineScope()
             val selected = shown[pager.currentPage.coerceIn(0, shown.lastIndex)]
@@ -192,6 +234,9 @@ fun LibraryScreen(
                 Text("左右滑动翻阅藏书", color = muted, fontSize = 11.sp, letterSpacing = 0.5.sp)
                 Spacer(Modifier.height(12.dp))
             }
+              }
+            }
+          }
         }
     }
     }
