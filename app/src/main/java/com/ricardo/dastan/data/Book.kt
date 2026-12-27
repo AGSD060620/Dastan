@@ -8,6 +8,7 @@ data class Book(
     val fileName: String = "", val coverPath: String = "",
     val chapterIndex: Int = 0, val scrollOffset: Int = 0,
     val finished: Boolean = false, val finishedAt: Long = 0L,
+    val fileSize: Long = 0L, // 导入文件大小，重复导入比对用
 )
 data class Bookmark(
     val id: String, val bookId: String, val chapterIndex: Int,
@@ -19,9 +20,10 @@ data class Excerpt(
     val note: String = "",
 )
 data class Chapter(val title: String, val text: String)
-val SAMPLE_BOOK = Book("sample","达斯坦 · 示例","佚名","SAMPLE",coverColor=0xFF5B4A68L)
-const val SAMPLE_TEXT = """达斯坦，是中亚大地上流传千年的叙事诗。
+// 示例书（依布拉音指定）：只展示书名/作者/封面，不内置正文（版权），导入自己的文件读全文。
+val SAMPLE_BOOK = Book("sample","此间的少年","江南","SAMPLE",coverColor=0xFF3E5C50L)
+const val SAMPLE_TEXT = """《此间的少年》· 江南
 
-它讲英雄远行，讲恋人相望，讲一条渠如何穿过石头与黄沙，把水带到人住的地方。
+这是达斯坦的示例书，只展示封面与书目信息，不内置正文。
 
-这是一本示例书，用来确认达斯坦的书架、阅读页、书签与备份都能工作。把你的 TXT 或 EPUB 导入藏书，它就会出现在这里，正文会被真实解析出来。"""
+点藏书页右上角的 +，把你自己的 TXT 或 EPUB 导入进来（可多选），正文会被真实解析，进度、书签、摘抄都会保存在本机。"""

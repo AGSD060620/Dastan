@@ -56,9 +56,16 @@ private fun rememberFallbackVisual(book: Book): BookCoverVisual {
 }
 
 private fun loadBookCoverVisual(context: Context, book: Book, fallback: BookCoverVisual): BookCoverVisual {
-    val raw = if (book.coverPath.isBlank()) null else runCatching {
-        decodeCover(File(File(context.filesDir, "covers"), book.coverPath))
-    }.getOrNull()
+    val raw = when {
+        book.format == "SAMPLE" -> runCatching {
+            val resId = context.resources.getIdentifier("sample_cover", "drawable", context.packageName)
+            if (resId == 0) null else BitmapFactory.decodeResource(context.resources, resId)
+        }.getOrNull()
+        book.coverPath.isBlank() -> null
+        else -> runCatching {
+            decodeCover(File(File(context.filesDir, "covers"), book.coverPath))
+        }.getOrNull()
+    }
     val bitmap = raw ?: buildFallbackCover(book)
     val palette = if (raw != null) extractPalette(raw, fallback.spineColor) else paletteFromBase(Color(book.coverColor))
     val aspect = (bitmap.width.toFloat() / bitmap.height.toFloat()).coerceIn(0.58f, 0.82f)

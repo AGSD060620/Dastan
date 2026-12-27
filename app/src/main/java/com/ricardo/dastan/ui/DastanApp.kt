@@ -96,7 +96,7 @@ fun DastanApp() {
     }
     // 多本书导入（依布拉音 2026-12-27）：文件选择器可多选，逐本导入、汇总结果。
     // 单本逻辑抽成 importOne：全程兜底，任何一步出错只返回失败，绝不闪退。
-    suspend fun importOne(uri: Uri): Result<Book> {
+    suspend fun importOne(uri: Uri, existing: List<Book>): Result<Book> {
             try {
                 runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
                 var name = "未命名"; var sizeBytes = -1L
@@ -123,6 +123,20 @@ fun DastanApp() {
                 if (sizeBytes == 0L) { return Result.failure(IllegalArgumentException("文件是空的")) }
                 if (sizeBytes > 300L * 1024 * 1024) {
                     return Result.failure(IllegalArgumentException("文件太大了（超过 300MB）"))
+                }
+                // 重复导入比对（依布拉音 2026-12-27）：同格式 + 书名/作者相同 + 大小相同（或旧记录无大小）
+                // 即判重复，提示并导入失败，不重复入库。先用文件名粗比，元数据提取后再精比一次。
+                fun norm(t: String) = t.trim().lowercase()
+                    .replace(Regex("[\\s《》〈〉【】\\[\\]（）()·・_-]"), "")
+                fun isDuplicate(title: String, author: String, size: Long): Book? =
+                    existing.firstOrNull { b ->
+                        b.format == fmt && norm(b.title) == norm(title) &&
+                            (author.isBlank() || norm(b.author) == norm(author)) &&
+                            (b.fileSize <= 0L || size <= 0L || b.fileSize == size)
+                    }
+                isDuplicate(name.substringBeforeLast('.'), "", sizeBytes)?.let { dup ->
+                    return Result.failure(IllegalStateException(
+                        "《${dup.title}》已在藏书中，重复导入失败"))
                 }
                 val id = UUID.randomUUID().toString()
                 val curSettings = settings
@@ -178,8 +192,16 @@ fun DastanApp() {
                                 generateTxtCover(File(cdir, coverPath), title, author, coverColor)
                             }
                         }.onFailure { coverPath = "" }
+                        val actualSize = dest.length()
+                        isDuplicate(title, author, actualSize)?.let { dup ->
+                            runCatching { dest.delete() }
+                            if (coverPath.isNotBlank()) runCatching {
+                                File(File(context.filesDir, "covers"), coverPath).delete() }
+                            error("《${dup.title}》已在藏书中，重复导入失败")
+                        }
                         Book(id, title, author, fmt, uri.toString(),
-                            coverColor = coverColor, fileName = fileName, coverPath = coverPath)
+                            coverColor = coverColor, fileName = fileName, coverPath = coverPath,
+                            fileSize = actualSize)
                     } catch (t: Throwable) {
                         runCatching { dest.delete() }
                         throw t
@@ -200,7 +222,7 @@ fun DastanApp() {
             var firstError: String? = null
             uris.forEachIndexed { index, uri ->
                 notice = if (uris.size > 1) "正在导入 ${index + 1}/${uris.size}…" else "正在导入…"
-                importOne(uri).onSuccess { imported += it }.onFailure { e ->
+                importOne(uri, books + imported).onSuccess { imported += it }.onFailure { e ->
                     failed++
                     if (firstError == null) {
                         firstError = e.message?.takeIf { it.isNotBlank() } ?: "文件读不了"

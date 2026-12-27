@@ -39,6 +39,11 @@ class JsonBookRepository(context: Context) : BookRepository {
         if (!booksFile.exists()) return listOf(SAMPLE_BOOK)
         return runCatching { parseBooks(JSONArray(booksFile.readText())) }.getOrDefault(listOf(SAMPLE_BOOK))
             .ifEmpty { listOf(SAMPLE_BOOK) }
+            // 示例书已换成《此间的少年》：旧示例记录就地更新书名/作者/封面，保留进度
+            .map { if (it.id == "sample" && it.format == "SAMPLE")
+                SAMPLE_BOOK.copy(progress = it.progress, lastReadAt = it.lastReadAt,
+                    chapterIndex = it.chapterIndex, scrollOffset = it.scrollOffset,
+                    finished = it.finished, finishedAt = it.finishedAt) else it }
     }
     override fun saveBooks(books: List<Book>) { runCatching { booksFile.writeText(booksToJson(books).toString()) } }
     override fun loadSettings(): ReaderSettings {
@@ -120,7 +125,7 @@ class JsonBookRepository(context: Context) : BookRepository {
             .put("progress",b.progress.toDouble()).put("lastReadAt",b.lastReadAt)
             .put("fileName",b.fileName).put("coverPath",b.coverPath)
             .put("chapterIndex",b.chapterIndex).put("scrollOffset",b.scrollOffset)
-            .put("finished",b.finished).put("finishedAt",b.finishedAt)) }
+            .put("finished",b.finished).put("finishedAt",b.finishedAt).put("fileSize",b.fileSize)) }
         return a
     }
     private fun parseBooks(a: JSONArray): List<Book> = (0 until a.length()).map { i ->
@@ -130,7 +135,7 @@ class JsonBookRepository(context: Context) : BookRepository {
             o.optDouble("progress",0.0).toFloat(),o.optLong("lastReadAt",0L),
             o.optString("fileName"),o.optString("coverPath"),
             o.optInt("chapterIndex",0),o.optInt("scrollOffset",0),
-            o.optBoolean("finished",false),o.optLong("finishedAt",0L))
+            o.optBoolean("finished",false),o.optLong("finishedAt",0L),o.optLong("fileSize",0L))
     }
     private fun bookmarksToJson(list: List<Bookmark>): JSONArray {
         val a = JSONArray()
