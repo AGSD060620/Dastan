@@ -136,8 +136,12 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         if (showToc) tocListState.scrollToItem((chapterIndex - 1).coerceAtLeast(0))
     }
     LaunchedEffect(book.id) {
-        chapters = withContext(Dispatchers.IO) { BookParser.parse(context, book) }
-        chapterIndex = chapterIndex.coerceIn(0, (chapters!!.size - 1).coerceAtLeast(0))
+        val parsed = withContext(Dispatchers.IO) {
+            runCatching { BookParser.parse(context, book) }
+                .getOrElse { listOf(Chapter("解析失败", "这本书解析失败：${it.message}")) }
+        }.ifEmpty { listOf(Chapter("正文", "这本书没有可显示的正文。")) }
+        chapters = parsed
+        chapterIndex = chapterIndex.coerceIn(0, (parsed.size - 1).coerceAtLeast(0))
     }
     LaunchedEffect(chapters, chapterIndex) {
         val parsed = chapters

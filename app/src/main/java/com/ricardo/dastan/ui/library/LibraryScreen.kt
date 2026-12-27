@@ -125,9 +125,9 @@ fun LibraryScreen(
                     contentPadding = PaddingValues(horizontal = sidePadding),
                     pageSpacing = 12.dp,
                     beyondViewportPageCount = 2,
-                    key = { shown[it].id },
+                    key = { shown.getOrNull(it)?.id ?: "page-$it" },
                 ) { page ->
-                    val book = shown[page]
+                    val book = shown.getOrNull(page) ?: return@HorizontalPager
                     val visual = rememberBookCoverVisual(book)
                     val distance = (page - pager.currentPage - pager.currentPageOffsetFraction)
                         .coerceIn(-2f, 2f)

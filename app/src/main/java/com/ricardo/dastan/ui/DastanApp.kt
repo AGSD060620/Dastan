@@ -38,6 +38,7 @@ import com.ricardo.dastan.ui.profile.ProfileScreen
 import com.ricardo.dastan.ui.reader.ReaderScreen
 import com.ricardo.dastan.ui.shelf.ShelfScreen
 import com.ricardo.dastan.ui.theme.DastanTheme
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,7 +50,10 @@ import java.util.UUID
 @Composable
 fun DastanApp() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    var notice by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope(CoroutineExceptionHandler { _, e ->
+        notice = "出错了：${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}"
+    })
     val repo = remember { JsonBookRepository(context) }
     var books by remember { mutableStateOf(repo.loadBooks()) }
     var bookmarks by remember { mutableStateOf(repo.loadBookmarks()) }
@@ -59,8 +63,10 @@ fun DastanApp() {
     var tab by remember { mutableIntStateOf(0) }
     var reading by remember { mutableStateOf<Book?>(null) }
     var pendingBookmark by remember { mutableStateOf<Bookmark?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
     var backupIncludeFiles by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        CrashLog.consume(context)?.let { notice = "上次闪退原因：$it" }
+    }
     LaunchedEffect(notice) {
         if (notice != null) { delay(3200); notice = null }
     }
@@ -137,6 +143,12 @@ fun DastanApp() {
                                 }
                                 if (total == 0L) error("这份文件是空的")
                             }
+                        }
+                        if (fmt == "EPUB") {
+                            val head = ByteArray(2)
+                            val ok = runCatching { dest.inputStream().use { it.read(head) == 2 } }.getOrDefault(false)
+                            if (!ok || head[0] != 'P'.code.toByte() || head[1] != 'K'.code.toByte())
+                                error("这份文件不是有效的 EPUB")
                         }
                         var title = name.substringBeforeLast('.').ifBlank { "未命名" }
                         var author = "佚名"; var coverPath = ""
@@ -288,7 +300,7 @@ fun DastanApp() {
                     when (page) {
                     0 -> ShelfScreen(books.maxByOrNull { it.lastReadAt } ?: SAMPLE_BOOK) { openBook(it) }
                     1 -> LibraryScreen(books, settings,
-                        onImport = { importBook.launch(arrayOf("text/plain", "application/epub+zip", "*/*")) },
+                        onImport = { runCatching { importBook.launch(arrayOf("*/*")) }.onFailure { notice = "文件选择器打不开：${it.message ?: it.javaClass.simpleName}" } },
                         onOpen = { openBook(it) },
                         onDelete = { b ->
                             books = books.filter { it.id != b.id }; persist()

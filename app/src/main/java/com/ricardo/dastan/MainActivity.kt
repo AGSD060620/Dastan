@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.ricardo.dastan.data.CrashLog
 import com.ricardo.dastan.ui.DastanApp
 import com.ricardo.dastan.ui.intro.LeafIntro
 /** 音量键翻页接线：阅读页开启时注册回调，返回 true 表示已消费按键。 */
@@ -19,6 +20,7 @@ object VolumeKeyHandler {
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        CrashLog.install(this)
         setContent {
             var introFinished by rememberSaveable { mutableStateOf(false) }
             Box(Modifier.fillMaxSize()) {

@@ -40,29 +40,29 @@ class JsonBookRepository(context: Context) : BookRepository {
         return runCatching { parseBooks(JSONArray(booksFile.readText())) }.getOrDefault(listOf(SAMPLE_BOOK))
             .ifEmpty { listOf(SAMPLE_BOOK) }
     }
-    override fun saveBooks(books: List<Book>) { booksFile.writeText(booksToJson(books).toString()) }
+    override fun saveBooks(books: List<Book>) { runCatching { booksFile.writeText(booksToJson(books).toString()) } }
     override fun loadSettings(): ReaderSettings {
         if (!settingsFile.exists()) return ReaderSettings()
         return runCatching { parseSettings(JSONObject(settingsFile.readText())) }.getOrDefault(ReaderSettings())
     }
-    override fun saveSettings(s: ReaderSettings) { settingsFile.writeText(settingsToJson(s).toString()) }
+    override fun saveSettings(s: ReaderSettings) { runCatching { settingsFile.writeText(settingsToJson(s).toString()) } }
     override fun loadBookmarks(): List<Bookmark> {
         if (!bookmarksFile.exists()) return emptyList()
         return runCatching { parseBookmarks(JSONArray(bookmarksFile.readText())) }.getOrDefault(emptyList())
     }
-    override fun saveBookmarks(b: List<Bookmark>) { bookmarksFile.writeText(bookmarksToJson(b).toString()) }
+    override fun saveBookmarks(b: List<Bookmark>) { runCatching { bookmarksFile.writeText(bookmarksToJson(b).toString()) } }
     override fun loadExcerpts(): List<Excerpt> {
         if (!excerptsFile.exists()) return emptyList()
         return runCatching { parseExcerpts(JSONArray(excerptsFile.readText())) }.getOrDefault(emptyList())
     }
-    override fun saveExcerpts(e: List<Excerpt>) { excerptsFile.writeText(excerptsToJson(e).toString()) }
+    override fun saveExcerpts(e: List<Excerpt>) { runCatching { excerptsFile.writeText(excerptsToJson(e).toString()) } }
     override fun loadReadSeconds(): Long {
         if (!statsFile.exists()) return 0L
         return runCatching { JSONObject(statsFile.readText()).optLong("totalReadSeconds", 0L) }.getOrDefault(0L)
     }
     override fun addReadSeconds(delta: Long): Long {
         val total = loadReadSeconds() + delta.coerceAtLeast(0L)
-        statsFile.writeText(JSONObject().put("totalReadSeconds", total).toString())
+        runCatching { statsFile.writeText(JSONObject().put("totalReadSeconds", total).toString()) }
         return total
     }
     override fun exportBackupJson(): String = JSONObject()

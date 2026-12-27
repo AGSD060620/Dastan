@@ -45,7 +45,7 @@ fun rememberBookCoverVisual(book: Book): BookCoverVisual {
         fallback,
         book.id, book.coverPath, book.coverColor, book.title, book.author,
     ) {
-        value = withContext(Dispatchers.IO) { loadBookCoverVisual(context, book, fallback) }
+        value = withContext(Dispatchers.IO) { runCatching { loadBookCoverVisual(context, book, fallback) }.getOrDefault(fallback) }
     }
     return visual
 }
