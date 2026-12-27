@@ -12,6 +12,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
@@ -85,43 +88,101 @@ fun DastanApp() {
     }
     val importBook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
-            runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
-            var name = "未命名"
-            context.contentResolver.query(uri, null, null, null, null)?.use { c ->
-                if (c.moveToFirst()) { val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME); if (i >= 0) name = c.getString(i) ?: name }
-            }
-            val fmt = if (name.endsWith(".epub", true)) "EPUB" else "TXT"
-            val id = UUID.randomUUID().toString()
-            val curSettings = settings
-            val result = withContext(Dispatchers.IO) { runCatching {
-                val bytes = context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    ?: error("无法读取文件")
-                val dir = File(context.filesDir, "books").apply { mkdirs() }
-                val fileName = "$id.${fmt.lowercase()}"
-                File(dir, fileName).writeBytes(bytes)
-                var title = name.substringBeforeLast('.'); var author = "佚名"; var coverPath = ""
-                if (curSettings.autoParseName) {
-                    val parsed = parseNameAuthor(title)
-                    title = parsed.first; author = parsed.second
-                }
-                val coverColor = listOf(0xFF7A4A2BL,0xFF3E5C50L,0xFF5B4A68L,0xFF8A3324L).random()
-                if (fmt == "EPUB") {
-                    val meta = BookParser.epubMeta(bytes)
-                    meta.title?.let { title = it }; meta.author?.let { author = it }
-                    meta.coverBytes?.let { cb ->
-                        val cdir = File(context.filesDir, "covers").apply { mkdirs() }
-                        coverPath = "$id.${meta.coverExt}"; File(cdir, coverPath).writeBytes(cb)
+            // 全程兜底：查询/权限/复制/解析/落盘任何一步出错都只提示，绝不闪退。
+            try {
+                notice = "正在导入…"
+                runCatching { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                var name = "未命名"; var sizeBytes = -1L
+                runCatching {
+                    context.contentResolver.query(uri, null, null, null, null)?.use { c ->
+                        if (c.moveToFirst()) {
+                            val i = c.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                            if (i >= 0) name = c.getString(i)?.takeIf { it.isNotBlank() } ?: name
+                            val si = c.getColumnIndex(OpenableColumns.SIZE)
+                            if (si >= 0 && !c.isNull(si)) sizeBytes = c.getLong(si)
+                        }
                     }
-                } else if (curSettings.txtAutoCover) {
-                    val cdir = File(context.filesDir, "covers").apply { mkdirs() }
-                    coverPath = "$id.png"
-                    generateTxtCover(File(cdir, coverPath), title, author, coverColor)
                 }
-                Book(id, title, author, fmt, uri.toString(),
-                    coverColor = coverColor, fileName = fileName, coverPath = coverPath)
-            } }
-            result.onSuccess { book -> books = books + book; persist(); notice = "已导入《${book.title}》" }
-                .onFailure { notice = "导入失败：${it.message}" }
+                val mime = runCatching { context.contentResolver.getType(uri) }.getOrNull().orEmpty()
+                val lower = name.lowercase()
+                val fmt = when {
+                    lower.endsWith(".epub") || mime == "application/epub+zip" -> "EPUB"
+                    lower.endsWith(".txt") || mime.startsWith("text/") -> "TXT"
+                    else -> null
+                }
+                if (fmt == null) {
+                    notice = "只支持 TXT / EPUB，这份文件导入不了"
+                    return@launch
+                }
+                if (sizeBytes == 0L) { notice = "这份文件是空的，导入不了"; return@launch }
+                if (sizeBytes > 300L * 1024 * 1024) { notice = "文件太大了（超过 300MB），导入不了"; return@launch }
+                val id = UUID.randomUUID().toString()
+                val curSettings = settings
+                val result = withContext(Dispatchers.IO) { runCatching {
+                    val dir = File(context.filesDir, "books").apply { mkdirs() }
+                    val fileName = "$id.${fmt.lowercase()}"
+                    val dest = File(dir, fileName)
+                    try {
+                        // 流式复制，不把整本书读进内存；超限/中断自动清理残文件
+                        val input = context.contentResolver.openInputStream(uri)
+                            ?: error("无法读取文件")
+                        input.use { ins ->
+                            dest.outputStream().use { out ->
+                                val buf = ByteArray(64 * 1024); var total = 0L
+                                while (true) {
+                                    val n = ins.read(buf); if (n < 0) break
+                                    total += n
+                                    if (total > 300L * 1024 * 1024) error("文件太大了（超过 300MB）")
+                                    out.write(buf, 0, n)
+                                }
+                                if (total == 0L) error("这份文件是空的")
+                            }
+                        }
+                        var title = name.substringBeforeLast('.').ifBlank { "未命名" }
+                        var author = "佚名"; var coverPath = ""
+                        runCatching {
+                            if (curSettings.autoParseName) {
+                                val parsed = parseNameAuthor(title)
+                                title = parsed.first.ifBlank { title }; author = parsed.second
+                            }
+                        }
+                        val coverColor = listOf(0xFF7A4A2BL, 0xFF3E5C50L, 0xFF5B4A68L, 0xFF8A3324L).random()
+                        // 封面失败不影响导入本身
+                        runCatching {
+                            if (fmt == "EPUB") {
+                                val meta = BookParser.epubMetaFromFile(dest)
+                                meta.title?.takeIf { it.isNotBlank() }?.let { title = it }
+                                meta.author?.takeIf { it.isNotBlank() }?.let { author = it }
+                                meta.coverBytes?.let { cb ->
+                                    val cdir = File(context.filesDir, "covers").apply { mkdirs() }
+                                    coverPath = "$id.${meta.coverExt}"
+                                    File(cdir, coverPath).writeBytes(cb)
+                                }
+                            } else if (curSettings.txtAutoCover) {
+                                val cdir = File(context.filesDir, "covers").apply { mkdirs() }
+                                coverPath = "$id.png"
+                                generateTxtCover(File(cdir, coverPath), title, author, coverColor)
+                            }
+                        }.onFailure { coverPath = "" }
+                        Book(id, title, author, fmt, uri.toString(),
+                            coverColor = coverColor, fileName = fileName, coverPath = coverPath)
+                    } catch (t: Throwable) {
+                        runCatching { dest.delete() }
+                        throw t
+                    }
+                } }
+                result.onSuccess { book ->
+                    books = books + book
+                    runCatching { persist() }
+                    notice = "已导入《${book.title}》"
+                }.onFailure { e ->
+                    notice = "导入失败：${e.message?.takeIf { it.isNotBlank() } ?: "文件读不了，换一份试试"}"
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (t: Throwable) {
+                notice = "导入失败：${t.message?.takeIf { it.isNotBlank() } ?: "文件读不了，换一份试试"}"
+            }
         }
     }
     val exportZip = rememberLauncherForActivityResult(
@@ -216,7 +277,12 @@ fun DastanApp() {
                 AnimatedContent(
                     targetState = tab,
                     modifier = Modifier.fillMaxSize(),
-                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                    transitionSpec = {
+                        val dir = if (targetState > initialState) 1 else -1
+                        (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 320f)) { it / 7 * dir } +
+                            fadeIn(tween(200))) togetherWith
+                            (slideOutHorizontally(tween(220)) { -it / 9 * dir } + fadeOut(tween(160)))
+                    },
                     label = "mainPages",
                 ) { page ->
                     when (page) {

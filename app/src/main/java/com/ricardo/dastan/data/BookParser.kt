@@ -6,6 +6,8 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
+import java.io.ByteArrayOutputStream
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 /**
  * Kotlin 真解析（Rust 接入前实现）：TXT 编码识别+章节切分；
@@ -19,7 +21,10 @@ object BookParser {
         if (book.fileName.isNotBlank()) File(context.filesDir, "books/${book.fileName}").takeIf { it.exists() } else null
 
     fun readBytes(context: Context, book: Book): ByteArray? {
-        bookFile(context, book)?.let { return it.readBytes() }
+        bookFile(context, book)?.let {
+            if (it.length() > 256L * 1024 * 1024) return null
+            return it.readBytes()
+        }
         if (book.uri.isNotBlank()) return runCatching {
             context.contentResolver.openInputStream(Uri.parse(book.uri))?.use { it.readBytes() } }.getOrNull()
         return null
@@ -83,12 +88,74 @@ object BookParser {
     fun epubMeta(bytes: ByteArray): EpubMeta = runCatching { parseEpub(bytes).first }
         .getOrElse { EpubMeta(null, null, null, "jpg") }
 
+    /**
+     * 导入时只读 container/OPF/封面三项（ZipFile 按需读），绝不全量解压解析正文，
+     * 大 EPUB 也不会因取封面而 OOM 闪退。任何异常都返回空元信息，导入照常进行。
+     */
+    fun epubMetaFromFile(file: File): EpubMeta = runCatching {
+        ZipFile(file).use { zip ->
+            fun entryText(name: String, cap: Int): String? {
+                val e = zip.getEntry(name) ?: return null
+                if (e.size > cap) return null
+                return zip.getInputStream(e).use { decodeText(it.readBytesCapped(cap) ?: return null) }
+            }
+            val container = entryText("META-INF/container.xml", 2 * 1024 * 1024) ?: ""
+            val opfPath = attr(Regex("""<rootfile[^>]*>""").find(container)?.value ?: "", "full-path")
+                ?: zip.entries().asSequence().firstOrNull { it.name.endsWith(".opf", true) }?.name
+                ?: return@use EpubMeta(null, null, null, "jpg")
+            val opf = entryText(opfPath, 4 * 1024 * 1024) ?: return@use EpubMeta(null, null, null, "jpg")
+            val opfDir = opfPath.substringBeforeLast('/', "")
+            val manifest = mutableMapOf<String, Triple<String, String, String>>()
+            Regex("""<item\s[^>]*>""").findAll(opf).forEach { m ->
+                val id = attr(m.value, "id"); val href = attr(m.value, "href")
+                if (id != null && href != null) manifest[id] = Triple(
+                    resolvePath(opfDir, href), attr(m.value, "media-type") ?: "", attr(m.value, "properties") ?: "")
+            }
+            var coverId = manifest.entries.firstOrNull { it.value.third.contains("cover-image") }?.key
+            if (coverId == null) {
+                val meta = Regex("""<meta[^>]*name\s*=\s*["']cover["'][^>]*>""").find(opf)?.value
+                if (meta != null) coverId = attr(meta, "content")
+            }
+            if (coverId == null) coverId = manifest.entries.firstOrNull {
+                it.value.second.startsWith("image/") && (it.key.contains("cover", true) || it.value.first.contains("cover", true)) }?.key
+            val coverPath = coverId?.let { manifest[it]?.first }
+            val coverBytes = coverPath?.let { path ->
+                val e = zip.getEntry(path) ?: return@let null
+                if (e.size > 16L * 1024 * 1024) null
+                else zip.getInputStream(e).use { it.readBytesCapped(16 * 1024 * 1024) }
+            }
+            val coverExt = coverPath?.substringAfterLast('.', "jpg")?.lowercase()
+                ?.takeIf { it in listOf("jpg", "jpeg", "png", "webp", "gif") } ?: "jpg"
+            EpubMeta(tagText(opf, "title"), tagText(opf, "creator"), coverBytes, coverExt)
+        }
+    }.getOrElse { EpubMeta(null, null, null, "jpg") }
+
+    /** 最多读 cap 字节，超限返回 null（不把超大条目塞进内存）。 */
+    private fun java.io.InputStream.readBytesCapped(cap: Int): ByteArray? {
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(64 * 1024)
+        var total = 0
+        while (true) {
+            val n = read(buf); if (n < 0) break
+            total += n; if (total > cap) return null
+            out.write(buf, 0, n)
+        }
+        return out.toByteArray()
+    }
+
     private fun unzip(bytes: ByteArray): Map<String, ByteArray> {
         val map = LinkedHashMap<String, ByteArray>()
+        var stored = 0L
+        val skipExt = setOf("mp3", "mp4", "m4a", "wav", "ogg", "ttf", "otf", "woff", "woff2")
         ZipInputStream(ByteArrayInputStream(bytes)).use { zip ->
             var e = zip.nextEntry
             while (e != null) {
-                if (!e.isDirectory) map[e.name.replace('\\','/')] = zip.readBytes()
+                val name = e.name.replace('\\', '/')
+                val ext = name.substringAfterLast('.', "").lowercase()
+                if (!e.isDirectory && ext !in skipExt && stored < 192L * 1024 * 1024) {
+                    val cap = if (ext in listOf("jpg", "jpeg", "png", "webp", "gif")) 16 * 1024 * 1024 else 48 * 1024 * 1024
+                    zip.readBytesCapped(cap)?.let { data -> map[name] = data; stored += data.size }
+                }
                 zip.closeEntry(); e = zip.nextEntry
             }
         }
