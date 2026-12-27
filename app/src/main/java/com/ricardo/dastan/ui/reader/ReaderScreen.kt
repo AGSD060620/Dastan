@@ -698,6 +698,7 @@ private fun ReaderControlBar(
     onToggleToc: () -> Unit,
 ) {
     val glassFg = FrostedGlass.onGlass
+    val ringColor = FrostedGlass.accent // Canvas 绘制 lambda 非 @Composable，先在组合期取好
     val fraction = progress.coerceIn(0f, 1f)
     val animatedFraction by animateFloatAsState(fraction, tween(350), label = "progressRing")
     Row(
@@ -725,7 +726,7 @@ private fun ReaderControlBar(
                     )
                     if (animatedFraction > 0f) {
                         drawArc(
-                            color = FrostedGlass.accent,
+                            color = ringColor,
                             startAngle = -90f, sweepAngle = 360f * animatedFraction, useCenter = false,
                             topLeft = Offset(inset, inset), size = arcSize,
                             style = Stroke(width = stroke, cap = StrokeCap.Round),
