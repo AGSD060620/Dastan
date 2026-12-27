@@ -55,8 +55,8 @@ class JsonBookRepository(context: Context) : BookRepository {
                 val coverDir = File(dir, "covers").apply { mkdirs() }
                 val fileName = "bundled-cijian.epub"
                 val cover = "bundled-cijian.jpg"
-                assets.open("cijian.epub").use { input -> File(bookDir, fileName).outputStream().use { input.copyTo(it) } }
-                assets.open("cijian-cover.jpg").use { input -> File(coverDir, cover).outputStream().use { input.copyTo(it) } }
+                File(bookDir, fileName).writeBytes(android.util.Base64.decode(assets.open("cijian.epub.b64").bufferedReader().use{it.readText()}, android.util.Base64.DEFAULT))
+                File(coverDir, cover).writeBytes(android.util.Base64.decode(assets.open("cijian-cover.jpg.b64").bufferedReader().use{it.readText()}, android.util.Base64.DEFAULT))
                 Book("bundled-cijian", "此间的少年", "江南", "EPUB",
                     coverColor = 0xFF527348L, fileName = fileName, coverPath = cover)
             }.getOrNull()
