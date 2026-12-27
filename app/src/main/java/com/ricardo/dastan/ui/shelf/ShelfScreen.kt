@@ -110,7 +110,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
             Box(layer(1).fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val c = Offset(size.width / 2f, size.height * 0.52f)
-                    val r = size.minDimension * 0.62f
+                    val r = minOf(size.width, size.height) * 0.62f
                     drawCircle(Brush.radialGradient(
                         listOf(visual.glowColor.copy(alpha = 0.42f), Color.Transparent),
                         center = c, radius = r), radius = r, center = c)
