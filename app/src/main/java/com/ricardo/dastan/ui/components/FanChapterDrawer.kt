@@ -92,7 +92,7 @@ fun FanChapterDrawer(
             // 章节整体略往里收一点，不要缩太多
             val radius = minOf(width * 0.30f, height * 0.19f)
             val labelWidth = minOf(width * 0.54f, height * 0.26f)
-            val inwardShift = 14.dp
+            val inwardShift = 20.dp // 半径内缩 + 左移，合计约38dp（约1厘米）
             Canvas(Modifier.fillMaxSize()) {
                 val r = radius.toPx()
                 val origin = Offset(-inwardShift.toPx(), size.height / 2f)
