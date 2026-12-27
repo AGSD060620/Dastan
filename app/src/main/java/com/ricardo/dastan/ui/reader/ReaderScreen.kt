@@ -681,7 +681,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
 
 /** 阅读页底部（依布拉音 2026-12-27）：
  *  左下角进度圆（原长条进度改成圆，功能不变：点按打开目录，环上显示进度、圆心显示百分比）；
- *  旁边返回圆钮；右下角设置圆钮（打开阅读设置）。黑白玻璃。 */
+ *  右下角设置圆钮同尺寸同水平线；无返回按钮，用手机返回。黑白玻璃。 */
 @Composable
 private fun ReaderControlBar(
     chapterIndex: Int,
@@ -704,9 +704,9 @@ private fun ReaderControlBar(
     Row(
         Modifier.fillMaxWidth().navigationBarsPadding()
             .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.Bottom,
+        verticalAlignment = Alignment.CenterVertically,
     ) {
-        // 左下角：进度圆（点开目录）
+        // 左下角：进度圆（点开目录），与右下设置同尺寸同水平线
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.size(64.dp)
@@ -733,26 +733,17 @@ private fun ReaderControlBar(
                         )
                     }
                 }
-                Text(
-                    "${(fraction * 100).toInt()}%",
-                    color = glassFg.copy(alpha = 0.92f),
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        "${(fraction * 100).toInt()}%",
+                        color = glassFg.copy(alpha = 0.92f),
+                        fontSize = 14.sp, lineHeight = 16.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text("${chapterIndex + 1} / $total", color = glassFg.copy(alpha = 0.6f),
+                        fontSize = 9.sp, lineHeight = 11.sp)
+                }
             }
-            Spacer(Modifier.height(4.dp))
-            Text("${chapterIndex + 1} / $total", color = fg.copy(alpha = 0.65f), fontSize = 11.sp)
-        }
-        Spacer(Modifier.width(12.dp))
-        // 返回
-        Box(
-            Modifier.size(48.dp)
-                .frostedGlass(CircleShape, elevation = 10.dp)
-                .clickable { onBack() },
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回",
-                tint = glassFg.copy(alpha = 0.82f), modifier = Modifier.size(22.dp))
         }
         Spacer(Modifier.weight(1f))
         if (showTimeBattery) {
@@ -762,13 +753,13 @@ private fun ReaderControlBar(
         }
         // 右下角：设置
         Box(
-            Modifier.size(56.dp)
+            Modifier.size(64.dp)
                 .frostedGlass(CircleShape, elevation = 12.dp)
                 .clickable { onMore() },
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Outlined.Settings, contentDescription = "阅读设置",
-                tint = glassFg.copy(alpha = 0.88f), modifier = Modifier.size(26.dp))
+                tint = glassFg.copy(alpha = 0.88f), modifier = Modifier.size(28.dp))
         }
     }
 }
