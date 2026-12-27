@@ -117,7 +117,7 @@ fun FanChapterDrawer(
                 // 阅读位置进度弧（鎏金）
                 if (chapters.size > 1) {
                     val frac = center / chapters.lastIndex.toFloat()
-                    drawArc(androidx.compose.ui.graphics.Color(0xFFD9B36A), -64f, 128f * frac, false,
+                    drawArc(accent, -64f, 128f * frac, false,
                         Offset(-r, origin.y - r), androidx.compose.ui.geometry.Size(r * 2, r * 2),
                         style = Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
                 }

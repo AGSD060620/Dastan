@@ -46,8 +46,8 @@ fun AmbientBackdrop(modifier: Modifier = Modifier, glow: Color? = null) {
         }
     }
     val base = scheme.background
-    val lavender = glow ?: scheme.primary
-    val gold = Color(0xFFD9B36A)
+    val lavender = scheme.onBackground
+    val gold = scheme.onBackground
     Canvas(modifier.fillMaxSize()) {
         // 底色纵深渐变
         drawRect(Brush.verticalGradient(listOf(

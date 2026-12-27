@@ -151,7 +151,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
                             Size(size.width - stroke, size.height - stroke),
                             style = Stroke(stroke, cap = StrokeCap.Round))
                         if (book.progress > 0f) drawArc(
-                            Brush.sweepGradient(listOf(accent, Color(0xFFD9B36A), accent)),
+                            Brush.sweepGradient(listOf(accent, ink.copy(alpha = 0.45f), accent)),
                             -90f, 360f * book.progress.coerceIn(0f, 1f), false,
                             Offset(stroke / 2, stroke / 2),
                             Size(size.width - stroke, size.height - stroke),
@@ -177,12 +177,12 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
             Box(
                 layer(4).fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50))
                     .background(Brush.horizontalGradient(listOf(
-                        accent.copy(alpha = 0.92f), Color(0xFF9A7BC0), Color(0xFFD9B36A).copy(alpha = 0.85f))))
+                        ink, ink.copy(alpha = 0.82f))))
                     .clickable { onOpen(book) },
                 contentAlignment = Alignment.Center,
             ) {
                 Text(if (hasProgress) "继续阅读" else "翻开这本书",
-                    color = Color(0xFF1D1526), fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.background, fontSize = 15.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             }
             Spacer(Modifier.height(9.dp))

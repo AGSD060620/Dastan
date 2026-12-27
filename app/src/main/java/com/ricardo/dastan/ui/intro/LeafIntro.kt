@@ -41,7 +41,7 @@ import kotlin.math.sin
 private val Paper = Color(0xFFF9F6F0)
 private val LeafBlack = Color(0xFF0D0C0B)
 private val VeinLight = Color(0xFFF3EAD8)
-private val GoldVein = Color(0xFFC9A45C)
+private val GoldVein = Color(0xFFB9B2A4)
 
 /**
  * 开屏 v0.8：48 条细线从四面八方汇聚，勾勒出一片线条明确的黑色树叶，

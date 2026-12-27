@@ -62,7 +62,7 @@ object FrostedGlass {
             colors = listOf(
                 Color.White.copy(alpha = 0.38f),
                 Color.White.copy(alpha = 0.18f),
-                Color(0xFFD8B9E8).copy(alpha = 0.16f),
+                Color.White.copy(alpha = 0.16f),
             ),
             start = Offset(0f, 0f),
             end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
@@ -86,15 +86,15 @@ object FrostedGlass {
 
     /** 选中态：淡紫半透明高亮。 */
     val selectedContainer: Color
-        @Composable get() = Color(0xFFD8B9E8).copy(alpha = if (dark) 0.32f else 0.45f)
+        @Composable get() = (if (dark) Color.White else Color.Black).copy(alpha = if (dark) 0.22f else 0.12f)
 
     /** 选中态文字 / 图标，保证对比度。 */
     val selectedContent: Color
-        @Composable get() = if (dark) Color(0xFFE4CCF2) else Color(0xFF5E4378)
+        @Composable get() = if (dark) Color(0xFFF5F2EC) else Color(0xFF111111)
 
     /** 进度线等强调色。 */
     val accent: Color
-        @Composable get() = if (dark) Color(0xFFC9A8E0) else Color(0xFF6D5292)
+        @Composable get() = if (dark) Color(0xFFF5F2EC) else Color(0xFF111111)
 
     /** 墨滴导航的墨滴色：浅玻璃上深墨，深玻璃上乳白墨。 */
     val ink: Color
