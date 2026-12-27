@@ -51,9 +51,11 @@ import java.util.UUID
 fun DastanApp() {
     val context = LocalContext.current
     var notice by remember { mutableStateOf<String?>(null) }
-    val scope = rememberCoroutineScope(CoroutineExceptionHandler { _, e ->
-        notice = "出错了：${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}"
-    })
+    val scope = rememberCoroutineScope {
+        CoroutineExceptionHandler { _, e ->
+            notice = "出错了：${e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName}"
+        }
+    }
     val repo = remember { JsonBookRepository(context) }
     var books by remember { mutableStateOf(repo.loadBooks()) }
     var bookmarks by remember { mutableStateOf(repo.loadBookmarks()) }
