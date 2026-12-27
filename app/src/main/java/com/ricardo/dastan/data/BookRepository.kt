@@ -26,6 +26,7 @@ data class ReaderSettings(
     val bgFollow: Boolean = false, val bgImagePath: String = "",
     val showStatusBar: Boolean = true, val showNavBar: Boolean = true,
     val lockPortrait: Boolean = false, val zhMode: String = "原文",
+    val horizontalMarginDp: Float = 26f,
 )
 class JsonBookRepository(context: Context) : BookRepository {
     val dir: File = context.filesDir
@@ -95,7 +96,8 @@ class JsonBookRepository(context: Context) : BookRepository {
         o.optBoolean("fullscreenNext",false), o.optDouble("bgMask",0.35).toFloat(),
         o.optBoolean("bgFollow",false), o.optString("bgImagePath"),
         o.optBoolean("showStatusBar",true), o.optBoolean("showNavBar",true),
-        o.optBoolean("lockPortrait",false), o.optString("zhMode","原文"))
+        o.optBoolean("lockPortrait",false), o.optString("zhMode","原文"),
+        o.optDouble("horizontalMarginDp",26.0).toFloat().coerceIn(12f, 48f))
     private fun settingsToJson(s: ReaderSettings) = JSONObject()
         .put("fontSizeSp",s.fontSizeSp.toDouble()).put("theme",s.theme).put("lineHeight",s.lineHeight.toDouble())
         .put("nickname",s.nickname).put("avatarPath",s.avatarPath)
@@ -110,6 +112,7 @@ class JsonBookRepository(context: Context) : BookRepository {
         .put("bgFollow",s.bgFollow).put("bgImagePath",s.bgImagePath)
         .put("showStatusBar",s.showStatusBar).put("showNavBar",s.showNavBar)
         .put("lockPortrait",s.lockPortrait).put("zhMode",s.zhMode)
+        .put("horizontalMarginDp",s.horizontalMarginDp.toDouble())
     private fun booksToJson(books: List<Book>): JSONArray {
         val a = JSONArray()
         books.forEach { b -> a.put(JSONObject().put("id",b.id).put("title",b.title).put("author",b.author)
@@ -145,12 +148,12 @@ class JsonBookRepository(context: Context) : BookRepository {
         val a = JSONArray()
         list.forEach { e -> a.put(JSONObject().put("id",e.id).put("bookId",e.bookId)
             .put("bookTitle",e.bookTitle).put("chapterTitle",e.chapterTitle)
-            .put("text",e.text).put("createdAt",e.createdAt)) }
+            .put("text",e.text).put("createdAt",e.createdAt).put("note",e.note)) }
         return a
     }
     private fun parseExcerpts(a: JSONArray): List<Excerpt> = (0 until a.length()).map { i ->
         val o = a.getJSONObject(i)
         Excerpt(o.optString("id"),o.optString("bookId"),o.optString("bookTitle"),
-            o.optString("chapterTitle"),o.optString("text"),o.optLong("createdAt"))
+            o.optString("chapterTitle"),o.optString("text"),o.optLong("createdAt"),o.optString("note"))
     }
 }

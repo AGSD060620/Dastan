@@ -257,6 +257,10 @@ onDismissRequest = { editProfile = false },
                 items(excerpts.sortedByDescending { it.createdAt }, key = { it.id }) { e ->
                     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                         Text(e.text, fontSize = 15.sp, lineHeight = 23.sp)
+                        if (e.note.isNotBlank()) {
+                            Spacer(Modifier.height(5.dp))
+                            Text(e.note, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 "《${e.bookTitle}》· ${e.chapterTitle}",
@@ -320,6 +324,9 @@ private fun ProfileMainPage(
         Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp)
     ) {
         Spacer(Modifier.height(28.dp))
+        Text("阅读札记", color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontSize = 11.sp, letterSpacing = 0.8.sp)
+        Spacer(Modifier.height(10.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             ProfileAvatar(
                 bitmap = avatarBitmap,

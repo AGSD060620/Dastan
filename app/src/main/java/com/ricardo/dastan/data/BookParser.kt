@@ -27,10 +27,12 @@ object BookParser {
 
     fun parse(context: Context, book: Book): List<Chapter> {
         if (book.format == "SAMPLE") return listOf(Chapter("示例", SAMPLE_TEXT))
-        val bytes = readBytes(context, book) ?: return listOf(Chapter("无法打开", "书籍文件不存在或权限失效，请重新导入。"))
+        val bytes = runCatching { readBytes(context, book) }.getOrNull()
+            ?: return listOf(Chapter("无法打开", "书籍文件不存在或权限失效，请重新导入。"))
         return runCatching {
             if (book.format == "EPUB") parseEpub(bytes).second else parseTxt(bytes)
         }.getOrElse { listOf(Chapter("解析失败", "这本书解析失败：${it.message}")) }
+            .ifEmpty { listOf(Chapter("正文", "这本书没有可显示的正文。")) }
     }
 
     // ---------- TXT ----------

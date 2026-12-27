@@ -9,6 +9,11 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -181,7 +186,10 @@ fun DastanApp() {
                 },
                 onAddBookmark = { bm -> bookmarks = bookmarks + bm; repo.saveBookmarks(bookmarks); notice = "书签已添加" },
                 onDeleteBookmark = { bm -> bookmarks = bookmarks.filter { it.id != bm.id }; repo.saveBookmarks(bookmarks) },
-                onSaveExcerpt = { ex -> excerpts = excerpts + ex; repo.saveExcerpts(excerpts); notice = "摘抄已保存" },
+                onSaveExcerpt = { ex ->
+                    excerpts = excerpts.filterNot { it.id == ex.id } + ex
+                    repo.saveExcerpts(excerpts); notice = "摘抄已保存"
+                },
                 onDeleteExcerpt = { ex -> excerpts = excerpts.filter { it.id != ex.id }; repo.saveExcerpts(excerpts) },
                 onReadSeconds = { delta -> totalReadSeconds = repo.addReadSeconds(delta) },
                 onMarkFinished = {
@@ -205,8 +213,13 @@ fun DastanApp() {
             },
         ) { pad ->
             Box(Modifier.fillMaxSize().padding(pad)) {
-                Box(Modifier.fillMaxSize()) {
-                    when (tab) {
+                AnimatedContent(
+                    targetState = tab,
+                    modifier = Modifier.fillMaxSize(),
+                    transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(140)) },
+                    label = "mainPages",
+                ) { page ->
+                    when (page) {
                     0 -> ShelfScreen(books.maxByOrNull { it.lastReadAt } ?: SAMPLE_BOOK) { openBook(it) }
                     1 -> LibraryScreen(books, settings,
                         onImport = { importBook.launch(arrayOf("text/plain", "application/epub+zip", "*/*")) },

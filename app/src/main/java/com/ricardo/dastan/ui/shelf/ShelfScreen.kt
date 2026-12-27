@@ -87,6 +87,15 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
                 }
             }
 
+            Text(
+                "让文字陪你走过片刻时光",
+                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 11.sp,
+                lineHeight = 17.sp,
+                letterSpacing = 0.5.sp,
+            )
+
             // 悬浮 3D 书。高度交给 weight，小屏也不会把下方信息挤出屏幕。
             Box(
                 Modifier

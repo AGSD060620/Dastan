@@ -55,6 +55,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -116,6 +117,9 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     var showToc by remember { mutableStateOf(false) }
     var showDetail by remember { mutableStateOf(false) }
     var showMore by remember { mutableStateOf(false) }
+    var editingExcerpt by remember { mutableStateOf<Excerpt?>(null) }
+    var noteDraft by remember { mutableStateOf("") }
+    var viewportHeight by remember { mutableIntStateOf(0) }
     BackHandler(enabled = showToc || showDetail || showMore) {
         showToc = false; showDetail = false; showMore = false
     }
@@ -124,6 +128,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     }
     var restored by remember(book.id) { mutableStateOf(false) }
     var sessionSeconds by remember(book.id) { mutableLongStateOf(0L) }
+    var readingActive by remember(book.id) { mutableStateOf(true) }
     var clock by remember { mutableStateOf("") }
     val scroll = rememberScrollState()
     val tocListState = rememberLazyListState()
@@ -152,7 +157,8 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         }
     }
     var unreported by remember(book.id) { mutableLongStateOf(0L) }
-    LaunchedEffect(book.id) {
+    LaunchedEffect(book.id, readingActive) {
+        if (!readingActive) return@LaunchedEffect
         while (true) {
             delay(1000); unreported += 1; sessionSeconds += 1
             clock = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
@@ -160,14 +166,14 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         }
     }
     fun currentProgress(): Float {
-        val total = chapters?.size ?: return book.progress
+        val total = chapters?.size?.takeIf { it > 0 } ?: return book.progress
         val frac = if (scroll.maxValue > 0) scroll.value.toFloat() / scroll.maxValue else 0f
         return ((chapterIndex + frac) / total).coerceIn(0f, 1f)
     }
     fun save() = onSaveProgress(chapterIndex, scroll.value, currentProgress())
     fun pageBy(dir: Int) {
         scope.launch {
-            val step = (scroll.maxValue.coerceAtLeast(600) / 3).coerceAtLeast(500)
+            val step = (viewportHeight * 0.9f).toInt().coerceAtLeast(1)
             val target = (scroll.value + dir * step).coerceIn(0, scroll.maxValue)
             if (target == scroll.value && dir > 0 && chapters != null && chapterIndex < chapters!!.lastIndex) {
                 save(); chapterIndex++; pendingScroll = 0
@@ -274,7 +280,9 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner, book.id) {
         val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) readingActive = true
             if (event == Lifecycle.Event.ON_STOP || event == Lifecycle.Event.ON_PAUSE) {
+                readingActive = false
                 save()
                 if (unreported > 0) { onReadSeconds(unreported); unreported = 0 }
             }
@@ -364,7 +372,9 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     fontSize = 19.sp,
                     lineHeight = 27.sp,
                     fontFamily = FontFamily.Serif,
-                    modifier = Modifier.fillMaxWidth().padding(start = 26.dp, end = 26.dp, top = 32.dp, bottom = 6.dp),
+                    modifier = Modifier.fillMaxWidth().padding(
+                        start = settings.horizontalMarginDp.coerceIn(12f, 48f).dp,
+                        end = settings.horizontalMarginDp.coerceIn(12f, 48f).dp, top = 32.dp, bottom = 6.dp),
                 )
                 val displayText = remember(ch.text, settings.paragraphSpacing, settings.zhMode) {
                     val converted = ZhConvert.convert(ch.text, settings.zhMode)
@@ -375,7 +385,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 // 在 Initial 阶段只观察、不消费，选字/滚动照常，短促小位移用于翻页。
                 val latestSettings by rememberUpdatedState(settings)
                 val latestShowToc by rememberUpdatedState(showToc)
-                Box(Modifier.weight(1f).nestedScroll(pullConnection)
+                Box(Modifier.weight(1f).onSizeChanged { viewportHeight = it.height }.nestedScroll(pullConnection)
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
                             while (true) {
@@ -410,28 +420,40 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                             }
                         }
                     }) {
-                    Box(Modifier.fillMaxSize().verticalScroll(scroll).padding(horizontal = 26.dp, vertical = 8.dp)) {
+                    Box(Modifier.fillMaxSize().verticalScroll(scroll).padding(
+                        horizontal = settings.horizontalMarginDp.coerceIn(12f, 48f).dp, vertical = 8.dp)) {
                         AndroidView(factory = { ctx ->
                             TextView(ctx).apply { setTextIsSelectable(true); includeFontPadding = true }
                         }, update = { tv ->
                             if (tv.text?.toString() != displayText) tv.text = displayText
-                            tv.setTextColor(fg.toArgb())
-                            tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, settings.fontSizeSp)
-                            tv.setLineSpacing(0f, settings.lineHeight)
-                            tv.typeface = if (settings.systemFontCompat) Typeface.DEFAULT else Typeface.SERIF
+                            val textStyle = ReaderTextStyle(fg.toArgb(), settings.fontSizeSp,
+                                settings.lineHeight, settings.systemFontCompat)
+                            if (tv.tag != textStyle) {
+                                tv.setTextColor(textStyle.color)
+                                tv.setTextSize(TypedValue.COMPLEX_UNIT_SP, textStyle.size)
+                                tv.setLineSpacing(0f, textStyle.lineHeight)
+                                tv.typeface = if (textStyle.systemFont) Typeface.DEFAULT else Typeface.SERIF
+                                tv.tag = textStyle
+                            }
                             tv.customSelectionActionModeCallback = object : ActionMode.Callback {
                                 override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-                                    menu.add(0, 1, 0, "摘抄"); return true
+                                    menu.add(0, 1, 0, "摘抄")
+                                    menu.add(0, 2, 1, "写笔记")
+                                    return true
                                 }
                                 override fun onPrepareActionMode(mode: ActionMode, menu: Menu) = false
                                 override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-                                    if (item.itemId == 1) {
+                                    if (item.itemId == 1 || item.itemId == 2) {
                                         val s = tv.selectionStart; val e = tv.selectionEnd
                                         if (s in 0 until e && e <= tv.text.length) {
                                             val sel = tv.text.substring(s, e).trim()
-                                            if (sel.isNotBlank()) onSaveExcerpt(Excerpt(
-                                                UUID.randomUUID().toString(), book.id, book.title,
-                                                ch.title, sel, System.currentTimeMillis()))
+                                            if (sel.isNotBlank()) {
+                                                val excerpt = Excerpt(UUID.randomUUID().toString(), book.id,
+                                                    book.title, ch.title, sel, System.currentTimeMillis())
+                                                if (item.itemId == 2) {
+                                                    noteDraft = ""; editingExcerpt = excerpt
+                                                } else onSaveExcerpt(excerpt)
+                                            }
                                         }
                                         mode.finish(); return true
                                     }
@@ -443,8 +465,9 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     }
 
                     // 目录：底部中间进度区域点开的放射式扇形目录（恢复原设计，文字逐行旋转）。
-                    if (showToc) {
-                        Box(Modifier.matchParentSize().background(Color.Black.copy(alpha = 0.28f))
+                    AnimatedVisibility(showToc, modifier = Modifier.matchParentSize(),
+                        enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
+                        Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
                             .clickable { showToc = false }) {
                             FanChapterDrawer(
                                 bookTitle = book.title,
@@ -463,7 +486,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     fg = fg,
                     bg = bg,
                     clock = clock,
-                    battery = batteryPercent(context),
+                    battery = remember(clock) { batteryPercent(context) },
                     showTimeBattery = settings.showTimeBattery,
                     onBack = { save(); onBack() },
                     onMore = { showMore = true },
@@ -472,9 +495,30 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             }
         }
     }
+    editingExcerpt?.let { excerpt ->
+        AlertDialog(
+            onDismissRequest = { editingExcerpt = null },
+            title = { Text("阅读笔记", fontFamily = FontFamily.Serif) },
+            text = {
+                Column {
+                    Text(excerpt.text.take(160), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(noteDraft, { noteDraft = it }, modifier = Modifier.fillMaxWidth(),
+                        placeholder = { Text("记下此刻的想法") }, minLines = 3)
+                }
+            },
+            confirmButton = {
+                TextButton(enabled = noteDraft.isNotBlank(), onClick = {
+                    onSaveExcerpt(excerpt.copy(note = noteDraft.trim()))
+                    editingExcerpt = null
+                }) { Text("保存") }
+            },
+            dismissButton = { TextButton(onClick = { editingExcerpt = null }) { Text("取消") } },
+        )
+    }
     if (showDetail && chapters != null) {
         val chs = chapters!!
-        val totalChars = chs.sumOf { it.text.length }
+        val totalChars = remember(chs) { chs.sumOf { it.text.length } }
         val mineBm = bookmarks.filter { it.bookId == book.id }.sortedByDescending { it.createdAt }
         val mineEx = excerpts.filter { it.bookId == book.id }.sortedByDescending { it.createdAt }
         AlertDialog(onDismissRequest = { showDetail = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("详情") }, text = {
@@ -513,9 +557,12 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 itemsIndexed(mineEx) { _, e ->
                     Column(Modifier.padding(vertical = 6.dp)) {
                         Text(e.text, fontSize = 14.sp, maxLines = 4)
+                        if (e.note.isNotBlank()) Text(e.note, fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                             Text(e.chapterTitle, fontSize = 12.sp,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+                            TextButton(onClick = { noteDraft = e.note; editingExcerpt = e }) { Text("笔记") }
                             TextButton(onClick = { onDeleteExcerpt(e) }) { Text("删") }
                         }
                     }
@@ -577,6 +624,9 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 Text("段距 ${settings.paragraphSpacing.toInt()} 行")
                 Slider(settings.paragraphSpacing, { onSettings(settings.copy(paragraphSpacing = it)) },
                     valueRange = 0f..3f, steps = 2)
+                Text("页边距 ${settings.horizontalMarginDp.toInt()} dp")
+                Slider(settings.horizontalMarginDp, { onSettings(settings.copy(horizontalMarginDp = it)) },
+                    valueRange = 12f..48f)
                 Text("翻页模式", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("滚动","点击翻页").forEach { m ->
@@ -699,3 +749,7 @@ private fun batteryPercent(context: Context): Int {
     val scale = intent?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
     return if (level >= 0 && scale > 0) level * 100 / scale else 0
 }
+
+private data class ReaderTextStyle(
+    val color: Int, val size: Float, val lineHeight: Float, val systemFont: Boolean,
+)

@@ -1,139 +1,142 @@
 package com.ricardo.dastan.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.ricardo.dastan.ui.theme.DastanMotion
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.*
 
-/**
- * 扇形目录重做（v0.5.1）：左侧半圆转盘，章节字沿弧散开。
- * 几何写死防裁切：盘 300×520dp，圆心在左边缘中点，章节锚点半径 132dp，
- * 每行宽 158dp、左端锚在弧上向右展开，旋转原点在行左端中点，
- * 当前章恒在正中（delta=0）高亮；可见 ±6 章，角度步进 12°，最外行
- * 右端 x = 132·cos72°+158·cos72° ≈ 90dp、y 偏移 132·sin72° ≈ 126dp，
- * 全在盘内不裁切。拖动带惯性吸附，点章跳转。玻璃跟随系统深浅。
- */
 data class FanChapter(val title: String, val selected: Boolean = false)
 
+/** 章节沿圆弧排列，文字与所在区域一起转动。 */
 @Composable
-fun FanChapterDrawer(bookTitle: String, chapters: List<FanChapter>,
-                     onChapterClick: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val selectedIndex = chapters.indexOfFirst { it.selected }.coerceAtLeast(0)
-    val center = remember(chapters.size) { Animatable(selectedIndex.toFloat()) }
-    LaunchedEffect(selectedIndex) { center.snapTo(selectedIndex.toFloat()) }
+fun FanChapterDrawer(
+    bookTitle: String,
+    chapters: List<FanChapter>,
+    onChapterClick: (Int) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val selected = chapters.indexOfFirst { it.selected }.coerceAtLeast(0)
+    var center by remember(chapters.size) { mutableFloatStateOf(selected.toFloat()) }
+    val entrance = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
+    var settleJob by remember { mutableStateOf<Job?>(null) }
     val density = LocalDensity.current
-    val wheelW = 300.dp
-    val wheelH = 520.dp
+    val dragStep = with(density) { 40.dp.toPx() }
+    val ink = MaterialTheme.colorScheme.onSurface
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
+    val accent = MaterialTheme.colorScheme.primary
+    val surface = MaterialTheme.colorScheme.surface
+    val line = MaterialTheme.colorScheme.outlineVariant
+
+    LaunchedEffect(Unit) { entrance.animateTo(1f, tween(250, easing = FastOutSlowInEasing)) }
+    LaunchedEffect(selected) {
+        settleJob?.cancel()
+        center = selected.toFloat()
+    }
+    fun settle() {
+        settleJob?.cancel()
+        val target = center.roundToInt().coerceIn(0, chapters.lastIndex.coerceAtLeast(0)).toFloat()
+        settleJob = scope.launch {
+            animate(center, target, animationSpec = tween(220, easing = FastOutSlowInEasing)) { value, _ ->
+                center = value
+            }
+        }
+    }
 
     Box(modifier.fillMaxHeight(), contentAlignment = Alignment.CenterStart) {
-        Box(Modifier.width(wheelW).height(wheelH)
-            .pointerInput(chapters.size) {
-                val tracker = VelocityTracker()
-                detectVerticalDragGestures(
-                    onDragStart = { tracker.resetTracking() },
-                    onDragEnd = {
-                        val v = tracker.calculateVelocity().y
-                        val target = (center.value - v / 900f)
-                            .roundToInt().coerceIn(0, max(0, chapters.lastIndex))
-                        scope.launch { center.animateTo(target.toFloat(), DastanMotion.tactileSpring()) }
-                    },
-                    onDragCancel = {
-                        val target = center.value.roundToInt().coerceIn(0, max(0, chapters.lastIndex))
-                        scope.launch { center.animateTo(target.toFloat(), DastanMotion.tactileSpring()) }
-                    },
-                ) { change, drag ->
-                    change.consume()
-                    tracker.addPosition(change.uptimeMillis, change.position)
-                    scope.launch {
-                        center.snapTo((center.value - drag / 44f)
-                            .coerceIn(0f, max(0, chapters.lastIndex).toFloat()))
+        BoxWithConstraints(
+            Modifier.widthIn(max = 350.dp).fillMaxWidth().heightIn(max = 560.dp).fillMaxHeight()
+                .graphicsLayer { alpha = entrance.value; translationX = (1f - entrance.value) * -24.dp.toPx() }
+                .clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
+                .background(surface)
+                .pointerInput(chapters.size, dragStep) {
+                    detectVerticalDragGestures(
+                        onDragStart = { settleJob?.cancel() },
+                        onDragEnd = { settle() },
+                        onDragCancel = { settle() },
+                    ) { change, drag ->
+                        change.consume()
+                        center = (center - drag / dragStep).coerceIn(0f, chapters.lastIndex.coerceAtLeast(0).toFloat())
                     }
-                }
-            }) {
-            val disc = FrostedGlass.disc
-            val discEdge = FrostedGlass.discEdge
-            val discRing = FrostedGlass.discRing
-            val accent = FrostedGlass.accent
+                },
+        ) {
+            val width = maxWidth
+            val height = maxHeight
+            val radius = minOf(width * 0.35f, height * 0.22f)
+            val labelWidth = minOf(width * 0.50f, height * 0.24f)
             Canvas(Modifier.fillMaxSize()) {
-                val r = size.height / 2f
-                val c = Offset(0f, size.height / 2f)
-                drawCircle(disc, radius = r, center = c)
-                drawCircle(discEdge, radius = r - 1f, center = c, style = Stroke(2f))
-                // 章节锚点所在的弧线
-                drawArc(discRing, startAngle = -72f, sweepAngle = 144f, useCenter = false,
-                    topLeft = Offset(c.x - 132.dp.toPx(), c.y - 132.dp.toPx()),
-                    size = androidx.compose.ui.geometry.Size(264.dp.toPx(), 264.dp.toPx()),
-                    style = Stroke(1.5f))
-                drawCircle(accent, radius = 4f, center = Offset(132.dp.toPx(), c.y))
+                val r = radius.toPx()
+                val origin = Offset(0f, size.height / 2f)
+                drawArc(line, -64f, 128f, false, Offset(-r, origin.y - r),
+                    androidx.compose.ui.geometry.Size(r * 2, r * 2), style = Stroke(1.dp.toPx()))
+                drawCircle(accent, 3.dp.toPx(), Offset(r, origin.y))
             }
-            Column(Modifier.padding(start = 18.dp, top = 36.dp)) {
-                Text("目录", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = FrostedGlass.onGlass)
-                Text(bookTitle, fontSize = 12.sp, color = FrostedGlass.onGlassMuted, maxLines = 1,
-                    overflow = TextOverflow.Ellipsis, modifier = Modifier.width(110.dp))
+            Column(Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp)) {
+                Text("章节目录", color = ink, fontFamily = FontFamily.Serif,
+                    fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text(bookTitle, color = muted, fontSize = 11.sp, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = 150.dp))
             }
-            val stepDeg = 12f
-            chapters.forEachIndexed { index, chapter ->
-                val delta = index - center.value
-                if (abs(delta) > 6f) return@forEachIndexed
-                val angleRad = Math.toRadians((delta * stepDeg).toDouble())
-                val radiusDp = 132f
-                val xDp = (radiusDp * cos(angleRad)).toFloat()
-                val yDp = (260f + radiusDp * sin(angleRad)).toFloat()
+            val first = (center.toInt() - 5).coerceAtLeast(0)
+            val last = (center.toInt() + 5).coerceAtMost(chapters.lastIndex)
+            if (first <= last) for (index in first..last) {
+                val delta = index - center
+                val angle = delta * 14f
+                if (abs(angle) > 64f) continue
+                val radians = Math.toRadians(angle.toDouble())
+                val x = radius.value * cos(radians).toFloat()
+                val y = height.value / 2f + radius.value * sin(radians).toFloat()
                 val isCenter = abs(delta) < 0.5f
-                val alpha = (1f - abs(delta) / 9f).coerceIn(0.38f, 1f)
                 Row(
-                    Modifier
-                        .offset { IntOffset(with(density) { xDp.dp.roundToPx() },
-                                            with(density) { (yDp - 15f).dp.roundToPx() }) }
-                        .width(158.dp)
+                    Modifier.offset {
+                        IntOffset(with(density) { x.dp.roundToPx() },
+                            with(density) { (y - 18f).dp.roundToPx() })
+                    }.width(labelWidth).height(36.dp)
                         .graphicsLayer {
-                            rotationZ = delta * stepDeg
+                            rotationZ = angle
                             transformOrigin = TransformOrigin(0f, 0.5f)
-                            this.alpha = alpha
                         }
-                        .clip(CircleShape)
-                        .background(if (isCenter) FrostedGlass.selectedContainer else Color.Transparent)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(if (isCenter) accent.copy(alpha = 0.13f) else surface.copy(alpha = 0f))
                         .clickable { onChapterClick(index) }
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(if (chapter.selected) "●" else "○",
-                        color = if (chapter.selected) FrostedGlass.selectedContent else FrostedGlass.onGlassMuted,
-                        fontSize = 11.sp)
-                    Spacer(Modifier.width(7.dp))
-                    Text(chapter.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = if (chapter.selected || isCenter) FontWeight.Bold else FontWeight.Normal,
-                        color = if (chapter.selected || isCenter) FrostedGlass.selectedContent else FrostedGlass.onGlass,
-                        fontSize = if (isCenter) 15.sp else 13.sp)
+                    Text(chapters[index].title, color = if (isCenter || chapters[index].selected) accent else ink,
+                        fontSize = if (isCenter) 14.sp else 12.sp,
+                        fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
-            Text("上下拖动转盘 · 点章跳转", fontSize = 11.sp, color = FrostedGlass.onGlassMuted,
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = 18.dp, bottom = 36.dp))
+            Text("上下滑动 · 点选章节", color = muted, fontSize = 11.sp,
+                modifier = Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 18.dp))
         }
     }
 }

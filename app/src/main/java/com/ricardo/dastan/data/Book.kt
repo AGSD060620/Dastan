@@ -16,6 +16,7 @@ data class Bookmark(
 data class Excerpt(
     val id: String, val bookId: String, val bookTitle: String,
     val chapterTitle: String, val text: String, val createdAt: Long,
+    val note: String = "",
 )
 data class Chapter(val title: String, val text: String)
 val SAMPLE_BOOK = Book("sample","达斯坦 · 示例","佚名","SAMPLE",coverColor=0xFF5B4A68L)

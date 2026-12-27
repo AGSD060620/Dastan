@@ -1,10 +1,15 @@
 package com.ricardo.dastan.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 
 /**
  * 达斯坦统一色板（依布拉音 2026-12-26）：暖白 + 深灰 + 淡紫，一套用到底。
@@ -12,13 +17,13 @@ import androidx.compose.ui.graphics.Color
  * 各页面（书架/藏书/我的/阅读浮层）只从这里取色，不再各写一套。
  */
 object DastanPalette {
-    val WarmWhite = Color(0xFFFAF6EE)      // 暖白底
+    val WarmWhite = Color(0xFFF9F6F0)      // 暖白底
     val WarmSurface = Color(0xFFF1EADD)    // 暖白次级面（搜索框等）
     val Ink = Color(0xFF2B2620)            // 深灰主文字
     val Muted = Color(0xFF6E6659)          // 深灰次要文字
     val Lavender = Color(0xFFD8B9E8)       // 淡紫选中
     val LavenderDeep = Color(0xFF6D5292)   // 淡紫系强调（浅底上保证对比度）
-    val DarkBg = Color(0xFF201B16)         // 深色模式暖深灰底（与暖白同色系）
+    val DarkBg = Color(0xFF211D19)         // 深色模式暖深灰底
     val DarkSurface = Color(0xFF2C2620)    // 深色模式次级面
     val DarkInk = Color(0xFFF3EBDD)        // 深色模式暖白字
     val DarkMuted = Color(0xFFB4A893)      // 深色模式次要字
@@ -94,9 +99,19 @@ private val LightScheme = lightColorScheme(
  * 深色主题优先：默认使用暖深灰主题；关闭“深色主题”后使用暖白主题。
  * 参数沿用原设置字段 systemTheme，避免改动设置数据结构。
  */
+private val DastanTypography = Typography(
+    headlineMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold,
+        fontSize = 26.sp, lineHeight = 34.sp),
+    titleLarge = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold,
+        fontSize = 22.sp, lineHeight = 29.sp),
+    titleMedium = TextStyle(fontFamily = FontFamily.Serif, fontWeight = FontWeight.Medium,
+        fontSize = 18.sp, lineHeight = 25.sp),
+)
+
 @Composable
 fun DastanTheme(darkTheme: Boolean = true, content: @Composable () -> Unit) =
-    MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme, content = content)
+    MaterialTheme(colorScheme = if (darkTheme) DarkScheme else LightScheme,
+        typography = DastanTypography, content = content)
 
 /**
  * 全局统一动效物理预设（消除书架/扇形转盘/目录抽屉/墨滴导航手感割裂）。
