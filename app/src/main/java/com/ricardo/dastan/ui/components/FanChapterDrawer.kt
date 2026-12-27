@@ -89,38 +89,40 @@ fun FanChapterDrawer(
         ) {
             val width = maxWidth
             val height = maxHeight
-            val radius = minOf(width * 0.35f, height * 0.22f)
-            val labelWidth = minOf(width * 0.50f, height * 0.24f)
+            // 章节整体略往里收一点，不要缩太多
+            val radius = minOf(width * 0.30f, height * 0.19f)
+            val labelWidth = minOf(width * 0.54f, height * 0.26f)
+            val inwardShift = 14.dp
             Canvas(Modifier.fillMaxSize()) {
                 val r = radius.toPx()
-                val origin = Offset(0f, size.height / 2f)
+                val origin = Offset(-inwardShift.toPx(), size.height / 2f)
                 // 扇面玻璃盘：淡紫径向光晕
                 drawCircle(accent.copy(alpha = 0.07f), radius = r * 1.9f, center = origin)
                 // 双轨道
-                drawArc(line, -64f, 128f, false, Offset(-r, origin.y - r),
+                drawArc(line, -64f, 128f, false, Offset(origin.x - r, origin.y - r),
                     androidx.compose.ui.geometry.Size(r * 2, r * 2), style = Stroke(1.dp.toPx()))
                 val r2 = r * 0.82f
-                drawArc(line.copy(alpha = 0.5f), -64f, 128f, false, Offset(-r2, origin.y - r2),
+                drawArc(line.copy(alpha = 0.5f), -64f, 128f, false, Offset(origin.x - r2, origin.y - r2),
                     androidx.compose.ui.geometry.Size(r2 * 2, r2 * 2), style = Stroke(0.7.dp.toPx()))
                 // 刻度
                 for (i in -8..8) {
                     val a = Math.toRadians(i * 8.0)
                     val inner = if (i % 4 == 0) r - 9.dp.toPx() else r - 5.dp.toPx()
-                    drawLine(line, Offset((inner * cos(a)).toFloat(), origin.y + (inner * sin(a)).toFloat()),
-                        Offset((r * cos(a)).toFloat(), origin.y + (r * sin(a)).toFloat()),
+                    drawLine(line, Offset(origin.x + (inner * cos(a)).toFloat(), origin.y + (inner * sin(a)).toFloat()),
+                        Offset(origin.x + (r * cos(a)).toFloat(), origin.y + (r * sin(a)).toFloat()),
                         strokeWidth = 1.dp.toPx())
                 }
                 // 阅读位置进度弧（鎏金）
                 if (chapters.size > 1) {
                     val frac = center / chapters.lastIndex.toFloat()
                     drawArc(accent, -64f, 128f * frac, false,
-                        Offset(-r, origin.y - r), androidx.compose.ui.geometry.Size(r * 2, r * 2),
+                        Offset(origin.x - r, origin.y - r), androidx.compose.ui.geometry.Size(r * 2, r * 2),
                         style = Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
                 }
                 // 中心枢轴：光晕 + 实心点
-                drawCircle(accent.copy(alpha = 0.25f), 10.dp.toPx(), Offset(r, origin.y))
-                drawCircle(accent, 4.dp.toPx(), Offset(r, origin.y))
-                drawCircle(androidx.compose.ui.graphics.Color.White, 1.6.dp.toPx(), Offset(r, origin.y))
+                drawCircle(accent.copy(alpha = 0.25f), 10.dp.toPx(), Offset(origin.x + r, origin.y))
+                drawCircle(accent, 4.dp.toPx(), Offset(origin.x + r, origin.y))
+                drawCircle(androidx.compose.ui.graphics.Color.White, 1.6.dp.toPx(), Offset(origin.x + r, origin.y))
             }
             Column(Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp)) {
                 Text("章节目录", color = ink, fontFamily = FontFamily.Serif,
@@ -135,7 +137,7 @@ fun FanChapterDrawer(
                 val angle = delta * 14f
                 if (abs(angle) > 64f) continue
                 val radians = Math.toRadians(angle.toDouble())
-                val x = radius.value * cos(radians).toFloat()
+                val x = radius.value * cos(radians).toFloat() - inwardShift.value
                 val y = height.value / 2f + radius.value * sin(radians).toFloat()
                 val isCenter = abs(delta) < 0.5f
                 Row(
