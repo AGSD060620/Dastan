@@ -62,6 +62,7 @@ fun LibraryScreen(
     onOpen: (Book) -> Unit,
     onDelete: (Book) -> Unit,
     onProfile: () -> Unit,
+    onSettings: (ReaderSettings) -> Unit,
 ) {
     val context = LocalContext.current
     val shown = remember(books) { books.sortedByDescending { it.lastReadAt } }
@@ -69,7 +70,7 @@ fun LibraryScreen(
     val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val accent = MaterialTheme.colorScheme.primary
     var toDelete by remember { mutableStateOf<Book?>(null) }
-    var gridMode by remember { mutableStateOf(false) }
+    val gridMode = settings.libraryGridMode
     val avatar = remember(settings.avatarPath) {
         val rel = settings.avatarPath.substringBefore('#')
         if (rel.isBlank()) null else runCatching {
@@ -100,7 +101,7 @@ fun LibraryScreen(
             IconButton(onClick = onImport) {
                 Icon(Icons.Outlined.Add, "导入 TXT / EPUB", tint = ink, modifier = Modifier.size(24.dp))
             }
-            IconButton(onClick = { gridMode = !gridMode }) {
+            IconButton(onClick = { onSettings(settings.copy(libraryGridMode = !gridMode)) }) {
                 Icon(if (gridMode) Icons.Outlined.ViewCarousel else Icons.Outlined.GridView,
                     if (gridMode) "大封面式" else "网格式", tint = ink, modifier = Modifier.size(24.dp))
             }

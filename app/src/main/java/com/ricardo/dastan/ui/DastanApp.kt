@@ -356,7 +356,8 @@ fun DastanApp() {
                             }
                             notice = "已删除《${b.title}》"
                         },
-                        onProfile = { tab = 2 })
+                        onProfile = { tab = 2 },
+                        onSettings = { settings = it; repo.saveSettings(it) })
                     else -> ProfileScreen(settings,
                         onSettings = { settings = it; repo.saveSettings(it) },
                         books = books, excerpts = excerpts, totalReadSeconds = totalReadSeconds,
