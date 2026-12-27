@@ -69,12 +69,8 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
         in 5..8 -> "清晨好"; in 9..11 -> "上午好"; in 12..13 -> "午间好"
         in 14..17 -> "下午好"; in 18..22 -> "晚上好"; else -> "夜深了"
     }
-    val enter = remember { Animatable(0f) }
-    LaunchedEffect(book.id) { enter.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
-    fun layer(i: Int): Modifier {
-        val p = ((enter.value - i * 0.12f) / 0.6f).coerceIn(0f, 1f)
-        return Modifier.graphicsLayer { alpha = p; translationY = (1f - p) * 26f }
-    }
+    val enterUnused = remember { Animatable(0f) }
+    LaunchedEffect(book.id) { enterUnused.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
 
     Box(Modifier.fillMaxSize()) {
         AmbientBackdrop(glow = visual.glowColor)
@@ -82,7 +78,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
             Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 96.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(layer(0).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(R.drawable.dastan_wordmark),
                     contentDescription = "达斯坦",
@@ -103,11 +99,11 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
                 }
             }
             Text("$greeting · 让文字陪你走过片刻时光",
-                modifier = layer(0).fillMaxWidth().padding(top = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 color = muted, fontSize = 11.sp, letterSpacing = 0.6.sp)
 
             // 悬浮 3D 书 + 封面色光晕 + 地面倒影光
-            Box(layer(1).fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
                     val c = Offset(size.width / 2f, size.height * 0.52f)
                     val r = minOf(size.width, size.height) * 0.62f
@@ -126,20 +122,20 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
             }
 
             Text(if (hasProgress) "继 续 上 次 的 阅 读" else "从 第 一 本 书 开 始",
-                modifier = layer(2), color = accent, fontSize = 11.sp,
+                 color = accent, fontSize = 11.sp,
                 fontWeight = FontWeight.Medium, letterSpacing = 2.sp)
             Spacer(Modifier.height(6.dp))
-            Text(book.title, modifier = layer(2), fontSize = 27.sp, lineHeight = 34.sp,
+            Text(book.title,  fontSize = 27.sp, lineHeight = 34.sp,
                 fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Serif, color = ink,
                 textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            Text(book.author, modifier = layer(2), fontSize = 13.sp, color = ink.copy(alpha = 0.58f),
+            Text(book.author,  fontSize = 13.sp, color = ink.copy(alpha = 0.58f),
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(16.dp))
 
             // 进度环 + 章节信息玻璃条
             Row(
-                layer(3).fillMaxWidth().frostedGlass(RoundedCornerShape(22.dp), elevation = 6.dp)
+                Modifier.fillMaxWidth().frostedGlass(RoundedCornerShape(22.dp), elevation = 6.dp)
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -175,7 +171,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
 
             // 渐变玻璃 CTA
             Box(
-                layer(4).fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50))
+                Modifier.fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50))
                     .background(Brush.horizontalGradient(listOf(
                         ink, ink.copy(alpha = 0.82f))))
                     .clickable { onOpen(book) },
@@ -186,7 +182,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
                     fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             }
             Spacer(Modifier.height(9.dp))
-            Text("左右拖动旋转 · 点击书封翻开", modifier = layer(4),
+            Text("左右拖动旋转 · 点击书封翻开", 
                 fontSize = 11.sp, color = ink.copy(alpha = 0.34f), textAlign = TextAlign.Center)
         }
     }

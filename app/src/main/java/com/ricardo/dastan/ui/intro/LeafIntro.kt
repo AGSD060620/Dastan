@@ -96,7 +96,10 @@ fun LeafIntro(onFinished: () -> Unit) {
                         center.y + sin(angle).toFloat() * size.height * 0.62f,
                     )
                     // 汇聚终点均匀落在叶缘轮廓上
-                    val end = measure.getPosition(measure.length * i / 48f)
+                    val tt = i / 48f
+                    val sideSign = if (tt < 0.5f) -1f else 1f
+                    val along = if (tt < 0.5f) tt * 2f else (tt - 0.5f) * 2f
+                    val end = pt(sideSign * 0.95f * kotlin.math.sin(3.14159f * along), 0.96f - 1.96f * along)
                     val ctrl = Offset(
                         center.x + (start.x - center.x) * 0.30f + (end.x - center.x) * 0.35f,
                         center.y + (start.y - center.y) * 0.55f + (end.y - center.y) * 0.30f,
