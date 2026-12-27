@@ -6,6 +6,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,6 +22,9 @@ import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -73,7 +77,7 @@ fun DastanBottomNav(
         label = "liquidInk",
     )
     BoxWithConstraints(modifier.fillMaxWidth()) {
-        val capsuleWidth = (maxWidth * 0.38f).coerceIn(156.dp, 196.dp)
+        val capsuleWidth = (maxWidth * 0.44f).coerceIn(176.dp, 220.dp)
         Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
             Box(
                 modifier = Modifier.width(capsuleWidth).height(58.dp)
@@ -86,7 +90,7 @@ fun DastanBottomNav(
                     val pad = 6.dp.toPx()
                     val slotW = (size.width - pad * 2) / navItems.size
                     val cy = size.height / 2f
-                    val baseR = 19.dp.toPx()
+                    val baseR = 24.dp.toPx()
                     fun centerX(i: Int) = pad + slotW * (i + 0.5f)
                     fun radius(i: Int): Float {
                         val d = abs(inkPos - i)
@@ -146,12 +150,16 @@ fun DastanBottomNav(
                                 .clickable { onSelect(index) },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                item.icon,
-                                contentDescription = item.label,
-                                tint = if (inked) onInkColor else FrostedGlass.onGlassMuted,
-                                modifier = Modifier.size(23.dp),
-                            )
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                Icon(
+                                    item.icon,
+                                    contentDescription = item.label,
+                                    tint = if (inked) onInkColor else FrostedGlass.onGlassMuted,
+                                    modifier = Modifier.size(if (inked) 20.dp else 23.dp),
+                                )
+                                if (inked) Text(item.label, color = onInkColor,
+                                    fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                            }
                         }
                     }
                 }

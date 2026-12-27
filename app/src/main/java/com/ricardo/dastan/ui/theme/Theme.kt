@@ -23,8 +23,8 @@ object DastanPalette {
     val Muted = Color(0xFF6E6659)          // 深灰次要文字
     val Lavender = Color(0xFFD8B9E8)       // 淡紫选中
     val LavenderDeep = Color(0xFF6D5292)   // 淡紫系强调（浅底上保证对比度）
-    val DarkBg = Color(0xFF211D19)         // 深色模式暖深灰底
-    val DarkSurface = Color(0xFF2C2620)    // 深色模式次级面
+    val DarkBg = Color(0xFF161210)         // 深色模式暖深灰底
+    val DarkSurface = Color(0xFF241D18)    // 深色模式次级面
     val DarkInk = Color(0xFFF3EBDD)        // 深色模式暖白字
     val DarkMuted = Color(0xFFB4A893)      // 深色模式次要字
 }
@@ -42,7 +42,7 @@ private val DarkScheme = darkColorScheme(
     onSecondary = DastanPalette.DarkBg,
     secondaryContainer = DastanPalette.DarkSurface,
     onSecondaryContainer = DastanPalette.DarkInk,
-    tertiary = Color(0xFFD3C5A9),
+    tertiary = Color(0xFFD9B36A),
     onTertiary = Color(0xFF211B12),
     background = DastanPalette.DarkBg,
     onBackground = DastanPalette.DarkInk,

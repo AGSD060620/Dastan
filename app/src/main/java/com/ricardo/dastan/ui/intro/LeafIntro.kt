@@ -7,6 +7,15 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +58,16 @@ fun LeafIntro(onFinished: () -> Unit) {
             detectTapGestures { finish() }
         },
     ) {
+        Column(
+            Modifier.align(Alignment.BottomCenter).padding(bottom = 72.dp)
+                .graphicsLayer { alpha = ((progress.value - 0.55f) / 0.3f).coerceIn(0f, 1f) },
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("达斯坦", color = LeafInk, fontFamily = FontFamily.Serif,
+                fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 10.sp)
+            Spacer(Modifier.height(6.dp))
+            Text("D A S T A N", color = LeafInk.copy(alpha = 0.55f), fontSize = 11.sp, letterSpacing = 4.sp)
+        }
         Canvas(Modifier.fillMaxSize()) {
             val p = progress.value
             val center = Offset(size.width / 2f, size.height / 2f)

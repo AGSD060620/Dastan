@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ricardo.dastan.data.Book
 import com.ricardo.dastan.data.ReaderSettings
+import com.ricardo.dastan.ui.components.AmbientBackdrop
 import com.ricardo.dastan.ui.shelf.BookCoverVisual
 import com.ricardo.dastan.ui.shelf.rememberBookCoverVisual
 import java.io.File
@@ -69,9 +70,10 @@ fun LibraryScreen(
         }.getOrNull()
     }
 
+    Box(Modifier.fillMaxSize()) {
+    AmbientBackdrop()
     Column(
-        Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-            .padding(bottom = 104.dp),
+        Modifier.fillMaxSize().padding(bottom = 104.dp),
     ) {
         Row(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 16.dp, top = 22.dp),
@@ -97,7 +99,16 @@ fun LibraryScreen(
         }
         if (shown.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("书架还空着，点右上角添加一本书。", color = muted, fontSize = 14.sp)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("✦", color = accent, fontSize = 34.sp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("书架还空着", color = ink, fontFamily = FontFamily.Serif,
+                        fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(5.dp))
+                    Text("点右上角 ＋，把第一本书请进来", color = muted, fontSize = 12.sp)
+                    Spacer(Modifier.height(16.dp))
+                    TextButton(onClick = onImport) { Text("导入 TXT / EPUB", color = accent, fontSize = 14.sp) }
+                }
             }
         } else {
             val pager = rememberPagerState(pageCount = { shown.size })
@@ -164,6 +175,15 @@ fun LibraryScreen(
                 val percent = (selected.progress.coerceIn(0f, 1f) * 100).toInt()
                 Text("$percent%  ·  ${pager.currentPage + 1} / ${shown.size}",
                     color = muted, fontSize = 11.sp, letterSpacing = 0.4.sp)
+                Spacer(Modifier.height(9.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                    shown.indices.take(24).forEach { i ->
+                        val on = i == pager.currentPage
+                        Box(Modifier.height(5.dp).width(if (on) 18.dp else 5.dp)
+                            .clip(CircleShape)
+                            .background(if (on) accent else ink.copy(alpha = 0.18f)))
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 TextButton(onClick = { onOpen(selected) }) {
                     Text(if (percent > 0) "继续阅读" else "打开阅读", color = accent, fontSize = 14.sp)
@@ -173,6 +193,7 @@ fun LibraryScreen(
                 Spacer(Modifier.height(12.dp))
             }
         }
+    }
     }
     toDelete?.let { book ->
         AlertDialog(
@@ -191,10 +212,18 @@ private fun ShelfCover(book: Book, visual: BookCoverVisual, modifier: Modifier =
     Box(modifier.padding(end = 4.dp, bottom = 3.dp)) {
         Box(Modifier.fillMaxSize().offset(x = 4.dp, y = 3.dp)
             .background(visual.spineColor, shape))
-        Box(Modifier.fillMaxSize().shadow(5.dp, shape).clip(shape).background(visual.spineColor)) {
+        Box(Modifier.fillMaxSize().shadow(14.dp, shape).clip(shape).background(visual.spineColor)) {
             visual.bitmap?.let {
-                Image(it.asImageBitmap(), book.title, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+                Image(it.asImageBitmap(), book.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }
+            // 书脊高光 + 底部渐暗，封面有厚度感
+            Box(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.horizontalGradient(
+                listOf(Color.Black.copy(alpha = 0.28f), Color.Transparent, Color.White.copy(alpha = 0.10f), Color.Transparent))))
+            val pct = (book.progress.coerceIn(0f, 1f) * 100).toInt()
+            if (pct > 0) Text("$pct%", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(8.dp)
+                    .clip(RoundedCornerShape(50)).background(Color.Black.copy(alpha = 0.45f))
+                    .padding(horizontal = 7.dp, vertical = 2.dp))
         }
     }
 }

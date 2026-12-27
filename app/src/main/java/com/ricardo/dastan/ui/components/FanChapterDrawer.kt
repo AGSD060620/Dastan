@@ -94,9 +94,37 @@ fun FanChapterDrawer(
             Canvas(Modifier.fillMaxSize()) {
                 val r = radius.toPx()
                 val origin = Offset(0f, size.height / 2f)
+                // 扇面玻璃盘：淡紫径向光晕
+                drawCircle(
+                    androidx.compose.ui.graphics.Brush.radialGradient(
+                        listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.0f)),
+                        center = origin, radius = r * 1.9f),
+                    radius = r * 1.9f, center = origin)
+                // 双轨道
                 drawArc(line, -64f, 128f, false, Offset(-r, origin.y - r),
                     androidx.compose.ui.geometry.Size(r * 2, r * 2), style = Stroke(1.dp.toPx()))
-                drawCircle(accent, 3.dp.toPx(), Offset(r, origin.y))
+                val r2 = r * 0.82f
+                drawArc(line.copy(alpha = 0.5f), -64f, 128f, false, Offset(-r2, origin.y - r2),
+                    androidx.compose.ui.geometry.Size(r2 * 2, r2 * 2), style = Stroke(0.7.dp.toPx()))
+                // 刻度
+                for (i in -8..8) {
+                    val a = Math.toRadians(i * 8.0)
+                    val inner = if (i % 4 == 0) r - 9.dp.toPx() else r - 5.dp.toPx()
+                    drawLine(line, Offset((inner * cos(a)).toFloat(), origin.y + (inner * sin(a)).toFloat()),
+                        Offset((r * cos(a)).toFloat(), origin.y + (r * sin(a)).toFloat()),
+                        strokeWidth = 1.dp.toPx())
+                }
+                // 阅读位置进度弧（鎏金）
+                if (chapters.size > 1) {
+                    val frac = center / chapters.lastIndex.toFloat()
+                    drawArc(androidx.compose.ui.graphics.Color(0xFFD9B36A), -64f, 128f * frac, false,
+                        Offset(-r, origin.y - r), androidx.compose.ui.geometry.Size(r * 2, r * 2),
+                        style = Stroke(2.5.dp.toPx(), cap = androidx.compose.ui.graphics.StrokeCap.Round))
+                }
+                // 中心枢轴：光晕 + 实心点
+                drawCircle(accent.copy(alpha = 0.25f), 10.dp.toPx(), Offset(r, origin.y))
+                drawCircle(accent, 4.dp.toPx(), Offset(r, origin.y))
+                drawCircle(androidx.compose.ui.graphics.Color.White, 1.6.dp.toPx(), Offset(r, origin.y))
             }
             Column(Modifier.padding(start = 16.dp, top = 18.dp, end = 16.dp)) {
                 Text("章节目录", color = ink, fontFamily = FontFamily.Serif,
@@ -122,13 +150,19 @@ fun FanChapterDrawer(
                         .graphicsLayer {
                             rotationZ = angle
                             transformOrigin = TransformOrigin(0f, 0.5f)
+                            alpha = (1f - abs(delta) * 0.16f).coerceIn(0.25f, 1f)
+                            val sc = 1f - abs(delta) * 0.03f
+                            scaleX = sc; scaleY = sc
                         }
                         .clip(RoundedCornerShape(18.dp))
-                        .background(if (isCenter) accent.copy(alpha = 0.13f) else surface.copy(alpha = 0f))
+                        .background(if (isCenter) accent.copy(alpha = 0.18f) else surface.copy(alpha = 0f))
                         .clickable { onChapterClick(index) }
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    Text("${index + 1}", color = if (isCenter) accent else muted.copy(alpha = 0.7f),
+                        fontSize = 10.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.width(26.dp))
                     Text(chapters[index].title, color = if (isCenter || chapters[index].selected) accent else ink,
                         fontSize = if (isCenter) 14.sp else 12.sp,
                         fontWeight = if (isCenter) FontWeight.SemiBold else FontWeight.Normal,

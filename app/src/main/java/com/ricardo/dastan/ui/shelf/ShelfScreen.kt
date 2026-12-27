@@ -1,15 +1,18 @@
 package com.ricardo.dastan.ui.shelf
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,16 +21,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontFamily
@@ -38,186 +47,147 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ricardo.dastan.R
 import com.ricardo.dastan.data.Book
+import com.ricardo.dastan.ui.components.AmbientBackdrop
+import com.ricardo.dastan.ui.components.frostedGlass
+import java.util.Calendar
 import kotlin.math.roundToInt
 
 /**
- * 书架首页：纯黑底、淡紫强调；视觉中心是一本悬浮的 3D 书。
- * 书脊书名字号和颜色来自封面取色；下方显示上次阅读进度。
+ * 书架首页 v0.8「星尘墨夜」：星尘极光背景、封面取色光晕托住悬浮 3D 书、
+ * 进度环 + 玻璃继续阅读。入场分层淡入上浮。
  */
 @Composable
 fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
     val visual = rememberBookCoverVisual(book)
     val accent = MaterialTheme.colorScheme.primary
+    val ink = MaterialTheme.colorScheme.onBackground
+    val muted = MaterialTheme.colorScheme.onSurfaceVariant
     val hasProgress = book.progress > 0.0001f || book.chapterIndex > 0 || book.scrollOffset > 0
     val pct = (book.progress.coerceIn(0f, 1f) * 100f).roundToInt()
-    val chapterLabel = if (hasProgress) "第 ${book.chapterIndex + 1} 章" else "还没开始"
+    val hour = remember { Calendar.getInstance().get(Calendar.HOUR_OF_DAY) }
+    val greeting = when (hour) {
+        in 5..8 -> "清晨好"; in 9..11 -> "上午好"; in 12..13 -> "午间好"
+        in 14..17 -> "下午好"; in 18..22 -> "晚上好"; else -> "夜深了"
+    }
+    val enter = remember { Animatable(0f) }
+    LaunchedEffect(book.id) { enter.animateTo(1f, tween(700, easing = FastOutSlowInEasing)) }
+    fun layer(i: Int): Modifier {
+        val p = ((enter.value - i * 0.12f) / 0.6f).coerceIn(0f, 1f)
+        return Modifier.graphicsLayer { alpha = p; translationY = (1f - p) * 26f }
+    }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackdrop(glow = visual.glowColor)
         Column(
-            Modifier
-                .fillMaxSize()
-                .padding(horizontal = 24.dp)
-                .padding(top = 14.dp, bottom = 92.dp),
+            Modifier.fillMaxSize().padding(horizontal = 24.dp).padding(top = 16.dp, bottom = 96.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            Row(layer(0).fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(R.drawable.dastan_wordmark),
                     contentDescription = "达斯坦",
-                    modifier = Modifier
-                        .height(38.dp)
-                        .aspectRatio(925f / 588f),
+                    modifier = Modifier.height(38.dp).aspectRatio(925f / 588f),
                     contentScale = ContentScale.Fit,
-                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground.copy(alpha = 0.92f)),
+                    colorFilter = ColorFilter.tint(ink.copy(alpha = 0.92f)),
                 )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(accent.copy(alpha = 0.14f))
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
                     Box(Modifier.size(5.dp).clip(CircleShape).background(accent))
                     Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = if (book.lastReadAt > 0L) "上次在读" else "今日书架",
-                        color = accent,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        letterSpacing = 0.3.sp,
-                    )
+                    Text(if (book.lastReadAt > 0L) "上次在读" else "今日书架",
+                        color = accent, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
                 }
             }
+            Text("$greeting · 让文字陪你走过片刻时光",
+                modifier = layer(0).fillMaxWidth().padding(top = 4.dp),
+                color = muted, fontSize = 11.sp, letterSpacing = 0.6.sp)
 
-            Text(
-                "让文字陪你走过片刻时光",
-                modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 11.sp,
-                lineHeight = 17.sp,
-                letterSpacing = 0.5.sp,
-            )
-
-            // 悬浮 3D 书。高度交给 weight，小屏也不会把下方信息挤出屏幕。
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(vertical = 2.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                BookPrototype(
-                    book = book,
-                    visual = visual,
-                    onOpen = { onOpen(book) },
-                    modifier = Modifier.fillMaxSize(),
-                )
+            // 悬浮 3D 书 + 封面色光晕 + 地面倒影光
+            Box(layer(1).fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                Canvas(Modifier.fillMaxSize()) {
+                    val c = Offset(size.width / 2f, size.height * 0.52f)
+                    val r = size.minDimension * 0.62f
+                    drawCircle(Brush.radialGradient(
+                        listOf(visual.glowColor.copy(alpha = 0.42f), Color.Transparent),
+                        center = c, radius = r), radius = r, center = c)
+                    // 地面椭圆光斑
+                    drawOval(Brush.radialGradient(
+                        listOf(visual.glowColor.copy(alpha = 0.30f), Color.Transparent),
+                        center = Offset(c.x, size.height * 0.90f), radius = size.width * 0.34f),
+                        topLeft = Offset(c.x - size.width * 0.34f, size.height * 0.90f - 16.dp.toPx()),
+                        size = Size(size.width * 0.68f, 32.dp.toPx()))
+                }
+                BookPrototype(book = book, visual = visual, onOpen = { onOpen(book) },
+                    modifier = Modifier.fillMaxSize())
             }
 
-            Text(
-                text = if (hasProgress) "继续上次的阅读" else "从第一本书开始",
-                color = accent,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                letterSpacing = 1.4.sp,
-            )
-            Spacer(Modifier.height(5.dp))
-            Text(
-                text = book.title,
-                fontSize = 26.sp,
-                lineHeight = 33.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Serif,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(if (hasProgress) "继 续 上 次 的 阅 读" else "从 第 一 本 书 开 始",
+                modifier = layer(2), color = accent, fontSize = 11.sp,
+                fontWeight = FontWeight.Medium, letterSpacing = 2.sp)
+            Spacer(Modifier.height(6.dp))
+            Text(book.title, modifier = layer(2), fontSize = 27.sp, lineHeight = 34.sp,
+                fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Serif, color = ink,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            Text(
-                text = book.author,
-                fontSize = 13.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.58f),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Spacer(Modifier.height(14.dp))
+            Text(book.author, modifier = layer(2), fontSize = 13.sp, color = ink.copy(alpha = 0.58f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Spacer(Modifier.height(16.dp))
 
-            // 进度不再放在圆角卡片里：一条细线、少量数据，直接落在页面底部。
-            HorizontalDivider(
-                thickness = 0.5.dp,
-                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f),
-            )
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "阅读进度",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Text(
-                    text = if (hasProgress) "$pct%" else "0%",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accent,
-                )
-            }
-            Spacer(Modifier.height(7.dp))
-            Box(
-                Modifier.fillMaxWidth().height(2.5.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.10f)),
-            ) {
-                val fraction = book.progress.coerceIn(0f, 1f)
-                if (fraction > 0f) {
-                    Box(
-                        Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape)
-                            .background(accent)
-                    )
-                }
-            }
-            Spacer(Modifier.height(8.dp))
+            // 进度环 + 章节信息玻璃条
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                layer(3).fillMaxWidth().frostedGlass(RoundedCornerShape(22.dp), elevation = 6.dp)
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    text = chapterLabel,
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = if (hasProgress) "进度已自动保存" else "打开后会记住进度",
-                    fontSize = 12.sp,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.76f),
-                )
+                Box(Modifier.size(52.dp), contentAlignment = Alignment.Center) {
+                    Canvas(Modifier.fillMaxSize()) {
+                        val stroke = 4.dp.toPx()
+                        drawArc(ink.copy(alpha = 0.10f), -90f, 360f, false,
+                            Offset(stroke / 2, stroke / 2),
+                            Size(size.width - stroke, size.height - stroke),
+                            style = Stroke(stroke, cap = StrokeCap.Round))
+                        if (book.progress > 0f) drawArc(
+                            Brush.sweepGradient(listOf(accent, Color(0xFFD9B36A), accent)),
+                            -90f, 360f * book.progress.coerceIn(0f, 1f), false,
+                            Offset(stroke / 2, stroke / 2),
+                            Size(size.width - stroke, size.height - stroke),
+                            style = Stroke(stroke, cap = StrokeCap.Round))
+                    }
+                    Text("$pct%", color = accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.width(14.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(if (hasProgress) "读到第 ${book.chapterIndex + 1} 章" else "还没开始",
+                        color = ink, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.height(2.dp))
+                    Text(if (hasProgress) "进度已自动保存" else "打开后会记住进度",
+                        color = muted, fontSize = 11.sp)
+                }
+                Text(book.format, color = muted, fontSize = 10.sp, letterSpacing = 1.sp,
+                    modifier = Modifier.clip(RoundedCornerShape(6.dp))
+                        .background(ink.copy(alpha = 0.07f)).padding(horizontal = 7.dp, vertical = 3.dp))
             }
             Spacer(Modifier.height(14.dp))
 
-            Button(
-                onClick = { onOpen(book) },
-                modifier = Modifier.fillMaxWidth().height(44.dp),
-                shape = RoundedCornerShape(50),
-                contentPadding = PaddingValues(vertical = 6.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = accent.copy(alpha = 0.16f),
-                    contentColor = accent,
-                ),
+            // 渐变玻璃 CTA
+            Box(
+                layer(4).fillMaxWidth().height(50.dp).clip(RoundedCornerShape(50))
+                    .background(Brush.horizontalGradient(listOf(
+                        accent.copy(alpha = 0.92f), Color(0xFF9A7BC0), Color(0xFFD9B36A).copy(alpha = 0.85f))))
+                    .clickable { onOpen(book) },
+                contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = if (hasProgress) "继续阅读" else "翻开这本书",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.6.sp,
-                )
+                Text(if (hasProgress) "继续阅读" else "翻开这本书",
+                    color = Color(0xFF1D1526), fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
             }
-            Spacer(Modifier.height(8.dp))
-            Text(
-                text = "左右拖动旋转 · 点击书封翻开",
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.34f),
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth(),
-            )
+            Spacer(Modifier.height(9.dp))
+            Text("左右拖动旋转 · 点击书封翻开", modifier = layer(4),
+                fontSize = 11.sp, color = ink.copy(alpha = 0.34f), textAlign = TextAlign.Center)
         }
     }
 }

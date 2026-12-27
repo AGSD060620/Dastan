@@ -54,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import com.ricardo.dastan.ui.components.AmbientBackdrop
 
 private enum class ProfilePage { Main, History, Bookmarks, Stats, Settings, Backup }
 
@@ -125,7 +126,8 @@ fun ProfileScreen(
         }.getOrNull()?.asImageBitmap()
     }
 
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(Modifier.fillMaxSize()) {
+        AmbientBackdrop()
         when (page) {
             ProfilePage.Main -> ProfileMainPage(
                 settings = settings,
