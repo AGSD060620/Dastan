@@ -74,8 +74,6 @@ fun FanChapterDrawer(
         BoxWithConstraints(
             Modifier.widthIn(max = 350.dp).fillMaxWidth().heightIn(max = 560.dp).fillMaxHeight()
                 .graphicsLayer { alpha = entrance.value; translationX = (1f - entrance.value) * -24.dp.toPx() }
-                .clip(RoundedCornerShape(topEnd = 28.dp, bottomEnd = 28.dp))
-                .background(surface)
                 .pointerInput(chapters.size, dragStep) {
                     detectVerticalDragGestures(
                         onDragStart = { settleJob?.cancel() },
