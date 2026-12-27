@@ -465,7 +465,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     }
 
                     // 目录：底部中间进度区域点开的放射式扇形目录（恢复原设计，文字逐行旋转）。
-                    AnimatedVisibility(showToc, modifier = Modifier.matchParentSize(),
+                    androidx.compose.animation.AnimatedVisibility(showToc, modifier = Modifier.matchParentSize(),
                         enter = fadeIn(tween(220)), exit = fadeOut(tween(180))) {
                         Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f))
                             .clickable { showToc = false }) {
