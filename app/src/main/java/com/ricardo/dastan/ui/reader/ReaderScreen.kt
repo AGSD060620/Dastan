@@ -247,14 +247,16 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         controller.hide(WindowInsetsCompat.Type.statusBars())
     }
     DisposableEffect(settings.keepScreenOn, settings.immersive,
-        settings.showNavBar, settings.lockPortrait, settings.theme) {
+        settings.showNavBar, settings.lockPortrait, settings.theme, settings.showStatusBar) {
         val window = activity?.window
         if (settings.keepScreenOn) window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if (settings.lockPortrait) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         if (window != null) {
             // 内容铺到状态栏区域下，状态栏临时拉下时是覆盖显示，书页不跳动
             WindowCompat.setDecorFitsSystemWindows(window, false)
-            hideReaderStatusBar()
+            if (settings.showStatusBar && !settings.immersive)
+                WindowInsetsControllerCompat(window, window.decorView).show(WindowInsetsCompat.Type.statusBars())
+            else hideReaderStatusBar()
             val controller = WindowInsetsControllerCompat(window, window.decorView)
             controller.isAppearanceLightStatusBars = settings.theme != "夜间"
             controller.isAppearanceLightNavigationBars = settings.theme != "夜间"
@@ -275,7 +277,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
     }
     // 详情/更多弹窗关闭后重新隐藏状态栏（弹窗窗口可能把它带出来）
     LaunchedEffect(showDetail, showMore) {
-        if (!showDetail && !showMore) hideReaderStatusBar()
+        if (!showDetail && !showMore && !settings.showStatusBar) hideReaderStatusBar()
     }
     // 音量键翻页
     DisposableEffect(settings.volumeKeyPage) {
@@ -616,6 +618,10 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
                     ) { Text("详情") }
                     OutlinedButton(
+                        onClick = { showMore = false; showToc = true },
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
+                    ) { Text("目录") }
+                    OutlinedButton(
                         onClick = { save(); onMarkFinished(); showMore = false },
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 5.dp),
                     ) { Text(if (book.finished) "已读完" else "标记读完") }
@@ -684,10 +690,10 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 MoreToggle("屏幕常亮", settings.keepScreenOn) { onSettings(settings.copy(keepScreenOn = it)) }
                 MoreToggle("显示时间电量", settings.showTimeBattery) { onSettings(settings.copy(showTimeBattery = it)) }
                 MoreToggle("沉浸式", settings.immersive) { onSettings(settings.copy(immersive = it)) }
-                MoreToggle("点击翻页动画", settings.clickAnim) { onSettings(settings.copy(clickAnim = it)) }
+                MoreToggle("点击动画", settings.clickAnim) { onSettings(settings.copy(clickAnim = it)) }
                 MoreToggle("下拉书签", settings.pullBookmark) { onSettings(settings.copy(pullBookmark = it)) }
-                MoreToggle("全屏点击下一页", settings.fullscreenNext) { onSettings(settings.copy(fullscreenNext = it)) }
-                MoreToggle("背景跟随滚动", settings.bgFollow) { onSettings(settings.copy(bgFollow = it)) }
+                MoreToggle("全屏下一页", settings.fullscreenNext) { onSettings(settings.copy(fullscreenNext = it)) }
+                MoreToggle("背景跟随", settings.bgFollow) { onSettings(settings.copy(bgFollow = it)) }
                 Text("背景图遮罩 ${"%.2f".format(settings.bgMask)}")
                 AppleSlider(settings.bgMask, { onSettings(settings.copy(bgMask = it)) }, valueRange = 0f..0.9f)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -695,8 +701,8 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     if (settings.bgImagePath.isNotBlank())
                         OutlinedButton(onClick = { onSettings(settings.copy(bgImagePath = "")) }) { Text("清除背景") }
                 }
-                // 状态栏写死隐藏（顶部拉下临时显示），不再提供开关
-                MoreToggle("显示导航栏", settings.showNavBar) { onSettings(settings.copy(showNavBar = it)) }
+                MoreToggle("状态栏", settings.showStatusBar) { onSettings(settings.copy(showStatusBar = it)) }
+                MoreToggle("导航栏", settings.showNavBar) { onSettings(settings.copy(showNavBar = it)) }
                 MoreToggle("锁定竖屏", settings.lockPortrait) { onSettings(settings.copy(lockPortrait = it)) }
             }
             }
