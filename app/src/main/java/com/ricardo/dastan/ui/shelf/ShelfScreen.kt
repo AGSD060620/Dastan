@@ -98,7 +98,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
                         color = accent, fontSize = 11.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
                 }
             }
-            Text("$greeting · 让文字陪你走过片刻时光",
+            Text(greeting,
                 modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                 color = muted, fontSize = 11.sp, letterSpacing = 0.6.sp)
 
@@ -111,10 +111,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
                     drawCircle(Brush.radialGradient(
                         listOf(visual.glowColor.copy(alpha = 0.42f), Color.Transparent),
                         center = c, radius = r), radius = r, center = c)
-                    // 地面椭圆光斑
-                    drawOval(visual.glowColor.copy(alpha = 0.18f),
-                        topLeft = Offset(c.x - size.width * 0.34f, size.height * 0.90f - 16.dp.toPx()),
-                        size = Size(size.width * 0.68f, 32.dp.toPx()))
+
                 }
                 BookPrototype(book = book, visual = visual, onOpen = { onOpen(book) },
                     modifier = Modifier.fillMaxSize())

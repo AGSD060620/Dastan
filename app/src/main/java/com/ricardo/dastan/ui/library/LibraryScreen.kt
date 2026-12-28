@@ -97,7 +97,7 @@ fun LibraryScreen(
             Column(Modifier.weight(1f)) {
                 Text("藏书", color = ink, fontFamily = FontFamily.Serif,
                     fontSize = 24.sp, lineHeight = 32.sp, fontWeight = FontWeight.SemiBold)
-                Text("把读过与未读，轻轻收藏", color = muted, fontSize = 11.sp,
+                Text("共 ${books.size} 本", color = muted, fontSize = 11.sp,
                     lineHeight = 17.sp, letterSpacing = 0.5.sp)
             }
             IconButton(onClick = onImport, enabled = !importing) {

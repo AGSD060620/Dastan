@@ -29,6 +29,7 @@ data class ReaderSettings(
     val lockPortrait: Boolean = false, val zhMode: String = "原文",
     val horizontalMarginDp: Float = 26f,
     val libraryGridMode: Boolean = false,
+    val themeMode: String = "跟随系统",
 )
 class JsonBookRepository(context: Context) : BookRepository {
     private val assets = context.applicationContext.assets
@@ -135,7 +136,8 @@ class JsonBookRepository(context: Context) : BookRepository {
         o.optBoolean("showStatusBar",true), o.optBoolean("showNavBar",true),
         o.optBoolean("lockPortrait",false), o.optString("zhMode","原文"),
         o.optDouble("horizontalMarginDp",26.0).toFloat().coerceIn(12f, 48f),
-        o.optBoolean("libraryGridMode",false))
+        o.optBoolean("libraryGridMode",false),
+        o.optString("themeMode","跟随系统"))
     private fun settingsToJson(s: ReaderSettings) = JSONObject()
         .put("fontSizeSp",s.fontSizeSp.toDouble()).put("theme",s.theme).put("lineHeight",s.lineHeight.toDouble())
         .put("nickname",s.nickname).put("avatarPath",s.avatarPath)
@@ -152,6 +154,7 @@ class JsonBookRepository(context: Context) : BookRepository {
         .put("lockPortrait",s.lockPortrait).put("zhMode",s.zhMode)
         .put("horizontalMarginDp",s.horizontalMarginDp.toDouble())
         .put("libraryGridMode",s.libraryGridMode)
+        .put("themeMode",s.themeMode)
     private fun booksToJson(books: List<Book>): JSONArray {
         val a = JSONArray()
         books.forEach { b -> a.put(JSONObject().put("id",b.id).put("title",b.title).put("author",b.author)

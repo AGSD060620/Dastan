@@ -17,6 +17,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -279,14 +281,15 @@ fun DastanApp() {
             } else notice = "备份文件无法识别"
         }
     }
-    DastanTheme(darkTheme = settings.systemTheme) {
+    val dark = when (settings.themeMode) { "深色" -> true; "浅色" -> false; else -> isSystemInDarkTheme() }
+    DastanTheme(darkTheme = dark) {
         // 深色优先：系统是浅色时也要让状态栏/导航栏图标保持浅色。
         val view = LocalView.current
         SideEffect {
             val window = (context as? Activity)?.window ?: return@SideEffect
             WindowCompat.getInsetsController(window, view).apply {
-                isAppearanceLightStatusBars = !settings.systemTheme
-                isAppearanceLightNavigationBars = !settings.systemTheme
+                isAppearanceLightStatusBars = !dark
+                isAppearanceLightNavigationBars = !dark
             }
         }
         // 返回栈：阅读中按系统返回先回书架/藏书，不退出应用
@@ -333,15 +336,14 @@ fun DastanApp() {
                     action = { TextButton(onClick = { notice = null }) { Text("好") } }) { Text(msg) } }
             },
         ) { pad ->
-            Box(Modifier.fillMaxSize().padding(pad)) {
+            Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background).padding(pad)) {
                 AnimatedContent(
                     targetState = tab,
                     modifier = Modifier.fillMaxSize(),
                     transitionSpec = {
                         val dir = if (targetState > initialState) 1 else -1
-                        (slideInHorizontally(spring(dampingRatio = 0.9f, stiffness = 320f)) { it / 7 * dir } +
-                            fadeIn(tween(200))) togetherWith
-                            (slideOutHorizontally(tween(220)) { -it / 9 * dir } + fadeOut(tween(160)))
+                        slideInHorizontally(spring(dampingRatio = 0.92f, stiffness = 380f)) { it / 6 * dir } togetherWith
+                            slideOutHorizontally(tween(240)) { -it / 6 * dir }
                     },
                     label = "mainPages",
                 ) { page ->

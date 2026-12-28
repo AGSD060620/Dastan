@@ -711,8 +711,19 @@ private fun SettingsPage(
         ) {
             SectionLabel("外观")
             AppleGroup {
-            SettingSwitch("深色主题", "暖深灰沉浸界面；关闭后使用暖白主题", settings.systemTheme) {
-                onSettings(settings.copy(systemTheme = it))
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("外观", fontSize = 15.sp)
+                    Text("跟随系统时随手机深浅色自动切换", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                }
+            }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("跟随系统", "浅色", "深色").forEach { m ->
+                    FilterChip(settings.themeMode == m, { onSettings(settings.copy(themeMode = m)) }, label = { Text(m) })
+                }
             }
             }
 

@@ -34,7 +34,7 @@ fun AmbientBackdrop(modifier: Modifier = Modifier, glow: Color? = null) {
     val drift = 0.35f
     val dust = remember {
         val rnd = Random(20261227)
-        List(84) {
+        List(28) {
             Dust(rnd.nextFloat(), rnd.nextFloat(), 0.8f + rnd.nextFloat() * 2.2f,
                 rnd.nextFloat() * (2f * PI).toFloat(), 0.25f + rnd.nextFloat() * 0.8f,
                 rnd.nextFloat() < 0.28f)
@@ -55,13 +55,13 @@ fun AmbientBackdrop(modifier: Modifier = Modifier, glow: Color? = null) {
         // 双极光光晕（缓慢漂移）
         val ax = w * (0.22f + 0.14f * drift); val ay = h * (0.16f + 0.05f * sin(drift * PI).toFloat())
         drawCircle(
-            Brush.radialGradient(listOf(lavender.copy(alpha = if (dark) 0.30f else 0.20f), Color.Transparent),
+            Brush.radialGradient(listOf(lavender.copy(alpha = if (dark) 0.14f else 0.08f), Color.Transparent),
                 center = Offset(ax, ay), radius = w * 0.85f),
             radius = w * 0.85f, center = Offset(ax, ay),
         )
         val bx = w * (0.86f - 0.12f * drift); val by = h * (0.72f - 0.06f * drift)
         drawCircle(
-            Brush.radialGradient(listOf(gold.copy(alpha = if (dark) 0.16f else 0.13f), Color.Transparent),
+            Brush.radialGradient(listOf(gold.copy(alpha = if (dark) 0.07f else 0.05f), Color.Transparent),
                 center = Offset(bx, by), radius = w * 0.75f),
             radius = w * 0.75f, center = Offset(bx, by),
         )

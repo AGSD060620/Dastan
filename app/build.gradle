@@ -26,8 +26,8 @@ android {
         applicationId = "com.ricardo.dastan"
         minSdk = 24
         targetSdk = 36
-    versionCode 16
-    versionName "0.9.0"
+    versionCode 20
+    versionName "1.0.0"
     }
     buildFeatures { compose = true }
     testOptions {

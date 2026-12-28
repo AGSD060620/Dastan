@@ -20,6 +20,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.core.animateFloatAsState
@@ -579,9 +581,10 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             }
         }, confirmButton = { TextButton(onClick = { showDetail = false }) { Text("关闭") } })
     }
-    if (showMore) {
+    run {
         var searchQuery by remember { mutableStateOf("") }
         var locate by remember { mutableFloatStateOf(currentProgress()) }
+        LaunchedEffect(showMore) { if (showMore) locate = currentProgress() }
         val results = remember(searchQuery, chapters) {
             if (searchQuery.isBlank() || chapters == null) emptyList()
             else chapters!!.mapIndexedNotNull { i, c ->
@@ -590,8 +593,21 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     minOf(c.text.length, idx + searchQuery.length + 30)).replace("\n", " ")
             }.take(30)
         }
-        AppleDialog(onDismissRequest = { showMore = false }, title = { Text("阅读设置") }, text = {
-            Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
+        AnimatedVisibility(visible = showMore,
+            enter = fadeIn(tween(180)) + slideInHorizontally(tween(280)) { it },
+            exit = fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { it }) {
+          Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable { showMore = false })
+            Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.88f).widthIn(max = 360.dp)
+                .frostedGlass(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp), elevation = 16.dp)
+                .statusBarsPadding().navigationBarsPadding()
+                .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)) {
+              Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("阅读设置", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Serif)
+                IconButton(onClick = { showMore = false }) { Icon(Icons.Outlined.Close, contentDescription = "关闭阅读设置") }
+              }
+              Spacer(Modifier.height(8.dp))
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                 // 原先常驻在底栏的翻章/详情/读完入口收进“更多”，不删除功能。
                 Text("阅读操作", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -611,6 +627,12 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("纸色","护眼","夜间").forEach { t ->
                         FilterChip(settings.theme == t, { onSettings(settings.copy(theme = t)) }, label = { Text(t) })
+                    }
+                }
+                Text("外观", fontWeight = FontWeight.SemiBold)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("跟随系统","浅色","深色").forEach { m ->
+                        FilterChip(settings.themeMode == m, { onSettings(settings.copy(themeMode = m)) }, label = { Text(m) })
                     }
                 }
                 Text("繁简转换", fontWeight = FontWeight.SemiBold)
@@ -677,7 +699,10 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 MoreToggle("显示导航栏", settings.showNavBar) { onSettings(settings.copy(showNavBar = it)) }
                 MoreToggle("锁定竖屏", settings.lockPortrait) { onSettings(settings.copy(lockPortrait = it)) }
             }
-        }, confirmButton = { TextButton(onClick = { showMore = false }) { Text("关闭") } })
+            }
+            }
+          }
+        }
     }
 }
 

@@ -224,21 +224,46 @@ private fun DrawScope.drawFloatingBook(
         size = Size(bookW * 2.64f, bookH * 1.36f),
     )
 
-    // 悬浮投影
-    val shadowCenter = Offset(cx + bookW * 0.035f, cy + bookH * 0.59f + bobPx * 0.25f)
-    drawOval(
-        brush = Brush.radialGradient(
-            colors = listOf(
-                Color.Black.copy(alpha = 0.30f * glowPulse),
-                Color.Black.copy(alpha = 0.10f),
-                Color.Transparent,
-            ),
-            center = shadowCenter,
-            radius = bookW * 0.68f,
-        ),
-        topLeft = Offset(shadowCenter.x - bookW * 0.68f, shadowCenter.y - bookW * 0.17f),
-        size = Size(bookW * 1.36f, bookW * 0.34f),
-    )
+    // 水中倒影：封面镜像压扁 + 渐隐 + 横向涟漪（深浅色都成立，不用转盘/光斑）
+    val waterY = cy + bookH * 0.565f
+    visual.bitmap?.takeIf { !it.isRecycled }?.let { bmp ->
+        drawIntoCanvas { canvas ->
+            val native = canvas.nativeCanvas
+            val rw = bookW * 0.94f; val rh = bookH * 0.46f
+            val left = cx - rw / 2f
+            val layer = native.saveLayer(left, waterY, left + rw, waterY + rh, null)
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply { alpha = 105 }
+            // 纵向镜像并压扁，模拟水面反射
+            native.save()
+            native.translate(0f, waterY * 2f)
+            native.scale(1f, -0.46f)
+            native.drawBitmap(bmp, null,
+                android.graphics.RectF(left, waterY - bookH, left + rw, waterY), paint)
+            native.restore()
+            // 向下渐隐
+            val mask = Paint().apply {
+                shader = android.graphics.LinearGradient(0f, waterY, 0f, waterY + rh,
+                    android.graphics.Color.argb(200, 0, 0, 0),
+                    android.graphics.Color.TRANSPARENT,
+                    android.graphics.Shader.TileMode.CLAMP)
+                xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.DST_IN)
+            }
+            native.drawRect(left, waterY, left + rw, waterY + rh, mask)
+            native.restoreToCount(layer)
+        }
+    }
+    // 涟漪：几道错开的细弧线，随悬浮呼吸
+    for (i in 0 until 4) {
+        val ry = waterY + (6 + i * 13).dp.toPx()
+        val rw = bookW * (0.62f + i * 0.16f)
+        drawArc(
+            color = visual.glowColor.copy(alpha = (0.30f - i * 0.06f) * glowPulse),
+            startAngle = 12f, sweepAngle = 156f, useCenter = false,
+            topLeft = Offset(cx - rw / 2f, ry - 7.dp.toPx()),
+            size = Size(rw, 14.dp.toPx()),
+            style = Stroke(width = 1.4f, cap = androidx.compose.ui.graphics.StrokeCap.Round),
+        )
+    }
 
     val faces = buildBookFaces(hw, hh, ht)
     val projected = faces.map { f ->
