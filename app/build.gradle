@@ -8,9 +8,16 @@ def ksProps = new Properties()
 def ksFile = rootProject.file('keystore.properties')
 if (ksFile.exists()) ksProps.load(new FileInputStream(ksFile))
 def ksPath = System.getenv('DASTAN_KEYSTORE_PATH') ?: ksProps.getProperty('storeFile')
+def ksB64 = System.getenv('DASTAN_KEYSTORE_BASE64')
+if (!ksPath && ksB64) {
+    def ksDecoded = new File(rootProject.buildDir, 'dastan-signing.p12')
+    ksDecoded.parentFile.mkdirs()
+    ksDecoded.bytes = java.util.Base64.getMimeDecoder().decode(ksB64)
+    ksPath = ksDecoded.absolutePath
+}
 def ksPass = System.getenv('DASTAN_KEYSTORE_PASSWORD') ?: ksProps.getProperty('storePassword')
-def ksAlias = System.getenv('DASTAN_KEY_ALIAS') ?: ksProps.getProperty('keyAlias')
-def ksKeyPass = System.getenv('DASTAN_KEY_PASSWORD') ?: ksProps.getProperty('keyPassword')
+def ksAlias = System.getenv('DASTAN_KEY_ALIAS') ?: ksProps.getProperty('keyAlias') ?: 'dastan'
+def ksKeyPass = System.getenv('DASTAN_KEY_PASSWORD') ?: ksProps.getProperty('keyPassword') ?: ksPass
 
 android {
     namespace = "com.ricardo.dastan"
