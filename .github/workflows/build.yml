@@ -30,6 +30,9 @@ jobs:
       - name: Unit tests
         run: gradle testDebugUnitTest --stacktrace
       - name: Build debug APK
+        env:
+          DASTAN_KEYSTORE_BASE64: ${{ secrets.DASTAN_KEYSTORE_BASE64 }}
+          DASTAN_KEYSTORE_PASSWORD: ${{ secrets.DASTAN_KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --stacktrace
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
