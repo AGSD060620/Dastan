@@ -302,15 +302,25 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
-    val night = settings.theme == "夜间"
-    // 颜色统一（暖白 + 深灰 + 淡紫，DastanPalette）；护眼保留用户自选主题
-    val bg = when (settings.theme) {
-        "夜间" -> com.ricardo.dastan.ui.theme.DastanPalette.DarkBg
-        "护眼" -> Color(0xFFE3EBD8)
-        else -> com.ricardo.dastan.ui.theme.DastanPalette.WarmWhite
-    }
-    val fg = if (night) com.ricardo.dastan.ui.theme.DastanPalette.DarkInk
-             else com.ricardo.dastan.ui.theme.DastanPalette.Ink
+    // 内置阅读主题（依布拉音截图）：名称 -> 背景 to 文字
+    val readerThemes = mapOf(
+        "日间" to (Color(0xFFFFFFFF) to Color(0xFF222222)),
+        "夜间" to (Color(0xFF161210) to Color(0xFFF3EBDD)),
+        "纸色" to (Color(0xFFF9F6F0) to Color(0xFF2B2620)),
+        "漫绿" to (Color(0xFFDCE8D0) to Color(0xFF2E3B2A)),
+        "书卷" to (Color(0xFFF3E9D2) to Color(0xFF3B2F23)),
+        "绿峥" to (Color(0xFFC9D8BE) to Color(0xFF2A3826)),
+        "护眼" to (Color(0xFFE3EBD8) to Color(0xFF2B2620)),
+        "墨色" to (Color(0xFF1C1E22) to Color(0xFFE8E6DF)),
+        "花开" to (Color(0xFFF7E3E0) to Color(0xFF4A2F33)),
+        "羊皮纸" to (Color(0xFFEAD9B0) to Color(0xFF43331F)),
+        "护眼之王" to (Color(0xFFC7DDB8) to Color(0xFF24351F)),
+        "仿微信" to (Color(0xFFEDEDED) to Color(0xFF191919)),
+        "竹" to (Color(0xFFD8E4C8) to Color(0xFF2F3D2A)),
+    )
+    val night = settings.theme in listOf("夜间", "墨色")
+    val bg = readerThemes[settings.theme]?.first ?: Color(0xFFF9F6F0)
+    val fg = readerThemes[settings.theme]?.second ?: Color(0xFF2B2620)
     val accent = if (night) com.ricardo.dastan.ui.theme.DastanPalette.Lavender
                  else com.ricardo.dastan.ui.theme.DastanPalette.LavenderDeep
     val panelBg = if (night) com.ricardo.dastan.ui.theme.DastanPalette.DarkSurface else bg
@@ -630,11 +640,14 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                 Spacer(Modifier.height(10.dp))
                 Text("主题", fontWeight = FontWeight.SemiBold)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("纸色","护眼","夜间").forEach { t ->
-                        FilterChip(settings.theme == t, { onSettings(settings.copy(theme = t)) }, label = { Text(t) })
+                listOf("日间","夜间","纸色","漫绿","书卷","绿峥","护眼","墨色","花开","羊皮纸","护眼之王","仿微信","竹")
+                    .chunked(4).forEach { row ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { t ->
+                                FilterChip(settings.theme == t, { onSettings(settings.copy(theme = t)) }, label = { Text(t) })
+                            }
+                        }
                     }
-                }
                 Text("外观", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("跟随系统","浅色","深色").forEach { m ->
