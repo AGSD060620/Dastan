@@ -392,7 +392,7 @@ private fun ProfileMainPage(
 
         Spacer(Modifier.height(34.dp))
         Text(
-            "达斯坦 Dastan · 纯本地阅读",
+            "史诗 Shishi · 纯本地阅读",
             color = MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f),
             fontSize = 11.sp,
             letterSpacing = 0.6.sp,
@@ -781,7 +781,7 @@ private fun SettingsPage(
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.62f))
             Spacer(Modifier.height(24.dp))
             Text(
-                "关于达斯坦",
+                "关于史诗",
                 color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
                 fontSize = 11.sp,
                 letterSpacing = 1.6.sp,
@@ -790,7 +790,7 @@ private fun SettingsPage(
             Spacer(Modifier.height(8.dp))
             Icon(
                 painter = painterResource(R.drawable.dastan_wordmark),
-                contentDescription = "达斯坦",
+                contentDescription = "史诗",
                 tint = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.width(150.dp).height(95.dp),
             )

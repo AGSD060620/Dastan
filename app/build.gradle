@@ -16,11 +16,11 @@ android {
     namespace = "com.ricardo.dastan"
     compileSdk = 36
     defaultConfig {
-        applicationId = "com.ricardo.dastan.friend"
+        applicationId = "com.ricardo.shishi"
         minSdk = 24
         targetSdk = 36
-    versionCode 1
-    versionName "0.8.3-friend"
+    versionCode 2
+    versionName "0.8.3-shishi"
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }

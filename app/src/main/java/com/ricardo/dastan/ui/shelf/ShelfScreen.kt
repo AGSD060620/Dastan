@@ -81,7 +81,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
             Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween, Alignment.CenterVertically) {
                 Image(
                     painter = painterResource(R.drawable.dastan_wordmark),
-                    contentDescription = "达斯坦",
+                    contentDescription = "史诗",
                     modifier = Modifier.height(38.dp).aspectRatio(925f / 588f),
                     contentScale = ContentScale.Fit,
                     colorFilter = ColorFilter.tint(ink.copy(alpha = 0.92f)),
