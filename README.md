@@ -1,56 +1,46 @@
 # 达斯坦 Dastan
 
-纯本地安卓文学阅读器，支持TXT/EPUB多本导入、侧边目录、书签摘抄与备份，黑白液态玻璃UI（书封面彩色）。
+本地安卓电子书阅读器，支持 TXT、EPUB、书签、摘抄与备份。
 
-## v0.8.0 星尘墨夜
+## 0.8.3 更新
 
-- 星尘极光动态背景（淡紫/鎏金双光晕 + 上升墨尘）
-- 书架：封面取色光晕、进度环、渐变玻璃继续阅读、时段问候
-- 藏书：封面厚度高光、进度徽章、页码指示点、空状态
-- 扇形目录：玻璃扇面、刻度轨道、鎏金进度弧、章节编号
-- 墨滴胶囊导航：选中标签显现
-- 开屏：叶脉 + 达斯坦字标
+- 导入时在后台复制和读取元数据，校验 EPUB 容器，保存失败时清理新文件。
+- EPUB 阅读按需读取章节，TXT 使用流式读取，并对过大的正文给出提示。
+- 修正 EPUB 中 `rootfiles` 与 `rootfile` 的识别。
+- 设置、阅读设置与弹窗采用圆角分组、开关和滑块样式。
+- 藏书页移除右上角的个人资料入口，保留底部“我的”。
+- 首次启动加入提供的《此间的少年》EPUB。旧版示例书会迁移，已有真实藏书保留。删除全部书籍后不会自动补书。
+- 头像和阅读背景按尺寸解码，减少图片造成的内存占用。
 
-## 安装与签名（覆盖安装说明）
+## 构建
 
-签名不一致的根源：GitHub Actions 每台构建机都会新生成一把 debug 签名，所以未配置固定签名时，
-每个 Release 包的签名都互不相同、也不能和固定签名版（signed）互相覆盖，只能卸载重装。
-统一办法是把固定 keystore 通过仓库 Secrets 注入 CI（keystore 文件本身绝不提交到公开仓库），
-之后每个 Release 包都与固定签名版一致，直接覆盖安装、书和进度保留。只需配置一次：
+使用 JDK 17、Android SDK 36 和项目自带的 Gradle Wrapper。
 
-1. 打开仓库 Settings → Secrets and variables → Actions → New repository secret，依次添加 4 个：
-   - `DASTAN_KEYSTORE_BASE64`：固定 keystore 文件（.p12）的 base64 全文
-   - `DASTAN_KEYSTORE_PASSWORD`：keystore 密码
-   - `DASTAN_KEY_ALIAS`：密钥别名（`dastan`）
-   - `DASTAN_KEY_PASSWORD`：密钥密码
-2. 打开 `.github/workflows/build.yml`，给 Build debug APK 这一步加上 env（网页上点铅笔编辑即可）：
+Windows 下运行
 
-   ```yaml
-         - name: Build debug APK
-           env:
-             DASTAN_KEYSTORE_BASE64: ${{ secrets.DASTAN_KEYSTORE_BASE64 }}
-             DASTAN_KEYSTORE_PASSWORD: ${{ secrets.DASTAN_KEYSTORE_PASSWORD }}
-             DASTAN_KEY_ALIAS: ${{ secrets.DASTAN_KEY_ALIAS }}
-             DASTAN_KEY_PASSWORD: ${{ secrets.DASTAN_KEY_PASSWORD }}
-           run: gradle assembleDebug --stacktrace
-   ```
+```powershell
+.\gradlew.bat testDebugUnitTest assembleDebug
+```
 
-3. 提交后下一次构建起，Release 包即为固定签名。`app/build.gradle` 已支持读取这些环境变量
-   （base64 会在构建时解码到临时文件，`*.p12` 已被 .gitignore 忽略）；未配置时构建日志会打印
-   WARNING 提示本次是 debug 签名。
-4. 注意：配置完成后的第一个固定签名 Release 包，与手机上现装的旧 debug 包签名仍不同，
-   需最后卸载重装一次（先在应用内导出备份含原文件，装好再恢复）；之后每版直接覆盖。
+调试 APK 生成于 `app/build/outputs/apk/debug/`。覆盖安装需使用与原安装包相同的签名。项目支持通过环境变量或本地 `keystore.properties` 指定签名。
+
+## v0.9.0 融合版
+
+- 达斯坦与史诗合二为一：保留达斯坦包名与网格持久化、多选导入、重复比对、侧边目录、左右对称圆钮
+- 吸收史诗的 Apple 风格控件、个人页、解析与原子写入、内置示例全文
 
 ## v0.8.7
 
 - 藏书网格/大封面模式持久化，重启保持
 - 阅读页无退出/返回按钮，用手机返回；左下目录进度圆与右下设置圆同为 64dp、同水平线对称
-- 示例书《此间的少年》保留封面与书目；全文请导入自己的 EPUB 阅读（不内置正文）
+- 示例书《此间的少年》封面与书目（融合版内置全文）
 
 ## v0.8.4
 
-- 目录恢复正常目录式：从左侧边抽屉弹出（编号 + 章名，当前章高亮），替换扇形目录
-- 阅读页左下角进度圆（原长条进度改圆，点按打开目录，功能不变），右下角设置按钮
-- 多本书导入：文件选择器可多选 TXT/EPUB，逐本导入并汇总成功/失败；重复书（书名/作者/大小比对）提示重复、导入失败，不重复入库
-- 示例书换成《此间的少年》（江南）：只展示封面与书目，不内置正文
-- 签名统一：CI 可经 Secrets 注入固定签名（见上），Release 包可覆盖安装
+## 回归检查
+
+1. 首次启动查看书架及藏书中的《此间的少年》，打开正文并翻章。
+2. 从系统文件选择器导入 EPUB 和 TXT，确认书名、封面、进度与重启后的书单。
+3. 选择空文件或损坏的 EPUB，确认出现失败提示。
+4. 检查设置开关、阅读滑块、主题切换及备份入口。
+5. 删除全部书籍后重启，确认书架保持为空。

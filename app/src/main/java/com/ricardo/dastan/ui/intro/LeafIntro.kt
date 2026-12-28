@@ -175,7 +175,7 @@ fun LeafIntro(onFinished: () -> Unit) {
             Text("达斯坦", color = LeafBlack, fontFamily = FontFamily.Serif,
                 fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 10.sp)
             Spacer(Modifier.height(6.dp))
-            Text("D A S T A N", color = LeafBlack.copy(alpha = 0.55f), fontSize = 11.sp, letterSpacing = 4.sp)
+            Text("S H I S H I", color = LeafBlack.copy(alpha = 0.55f), fontSize = 11.sp, letterSpacing = 4.sp)
         }
     }
 }

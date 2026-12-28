@@ -66,6 +66,7 @@ fun DastanApp() {
     var reading by remember { mutableStateOf<Book?>(null) }
     var pendingBookmark by remember { mutableStateOf<Bookmark?>(null) }
     var backupIncludeFiles by remember { mutableStateOf(true) }
+    var importing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         CrashLog.consume(context)?.let { notice = "上次闪退原因：$it" }
     }
@@ -217,6 +218,8 @@ fun DastanApp() {
     val importBook = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenMultipleDocuments()) { uris: List<Uri> ->
         if (uris.isNotEmpty()) scope.launch {
+            importing = true
+            try {
             val imported = mutableListOf<Book>()
             var failed = 0
             var firstError: String? = null
@@ -239,6 +242,7 @@ fun DastanApp() {
                 imported.isEmpty() -> "导入失败：${firstError ?: "文件读不了，换一份试试"}"
                 else -> "已导入 ${imported.size} 本，${failed} 本失败（${firstError ?: "文件读不了"}）"
             }
+            } finally { importing = false }
         }
     }
     val exportZip = rememberLauncherForActivityResult(
@@ -343,7 +347,7 @@ fun DastanApp() {
                 ) { page ->
                     when (page) {
                     0 -> ShelfScreen(books.maxByOrNull { it.lastReadAt } ?: SAMPLE_BOOK) { openBook(it) }
-                    1 -> LibraryScreen(books, settings,
+                    1 -> LibraryScreen(books, importing, settings,
                         onImport = { runCatching { importBook.launch(arrayOf("*/*")) }.onFailure { notice = "文件选择器打不开：${it.message ?: it.javaClass.simpleName}" } },
                         onOpen = { openBook(it) },
                         onDelete = { b ->

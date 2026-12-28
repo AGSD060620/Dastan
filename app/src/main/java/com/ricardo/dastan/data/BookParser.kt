@@ -7,6 +7,8 @@ import java.nio.ByteBuffer
 import java.nio.charset.Charset
 import java.nio.charset.CodingErrorAction
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
+import java.nio.CharBuffer
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 /**
@@ -30,12 +32,45 @@ object BookParser {
         return null
     }
 
+    /** 检查容器和包文档，导入时不解压正文。 */
+    fun isEpubFile(file: File): Boolean = runCatching {
+        ZipFile(file).use { zip ->
+            val container = zip.getEntry("META-INF/container.xml") ?: return@use false
+            val xml = zip.getInputStream(container).use { it.readBytesCapped(2 * 1024 * 1024) }
+                ?: return@use false
+            val path = attr(Regex("""<rootfile\b[^>]*>""").find(decodeText(xml))?.value ?: "", "full-path")
+                ?: return@use false
+            zip.getEntry(path) != null
+        }
+    }.getOrDefault(false)
+
     fun parse(context: Context, book: Book): List<Chapter> {
-        if (book.format == "SAMPLE") return listOf(Chapter("示例", SAMPLE_TEXT))
-        val bytes = runCatching { readBytes(context, book) }.getOrNull()
-            ?: return listOf(Chapter("无法打开", "书籍文件不存在或权限失效，请重新导入。"))
         return runCatching {
-            if (book.format == "EPUB") parseEpub(bytes).second else parseTxt(bytes)
+            val file = bookFile(context, book)
+            if (book.format == "EPUB" && file != null) {
+                ZipFile(file).use { zip ->
+                    val names = zip.entries().asSequence().map { it.name }.toSet()
+                    parseEpubEntries(names, { name ->
+                        val entry = zip.getEntry(name)
+                        if (entry == null) null else {
+                            require(entry.size <= 8L * 1024 * 1024) { "章节文件过大，请分卷后阅读" }
+                            zip.getInputStream(entry).use { it.readBytesCapped(8 * 1024 * 1024) }
+                                ?: error("章节文件过大，请分卷后阅读")
+                        }
+                    }, false).second
+                }
+            } else if (book.format == "TXT") {
+                val input = file?.inputStream() ?: if (book.uri.isNotBlank())
+                    context.contentResolver.openInputStream(Uri.parse(book.uri)) else null
+                input?.use { parseTxtStream(it) } ?: error("书籍文件不存在，请重新导入")
+            } else {
+                val limit = (Runtime.getRuntime().maxMemory() / 16).coerceAtMost(24L * 1024 * 1024).toInt()
+                val input = file?.inputStream() ?: if (book.uri.isNotBlank())
+                    context.contentResolver.openInputStream(Uri.parse(book.uri)) else null
+                val bytes = input?.use { it.readBytesCapped(limit) }
+                    ?: error("文件不存在或超出当前设备可读取的大小，请重新导入或分卷后阅读")
+                if (book.format == "EPUB") parseEpub(bytes).second else parseTxt(bytes)
+            }
         }.getOrElse { listOf(Chapter("解析失败", "这本书解析失败：${it.message}")) }
             .ifEmpty { listOf(Chapter("正文", "这本书没有可显示的正文。")) }
     }
@@ -58,7 +93,43 @@ object BookParser {
         """^\s*(第[0-9零一二三四五六七八九十百千两]+[章节回卷部篇集].{0,40}|Chapter\s+\d+.{0,40}|序章|楔子|引子|尾声|后记|番外.{0,30})\s*$""",
         RegexOption.IGNORE_CASE)
     fun parseTxt(bytes: ByteArray): List<Chapter> {
-        val text = decodeText(bytes).replace("\r\n","\n").replace('\r','\n')
+        return parseTxtText(decodeText(bytes))
+    }
+    private fun parseTxtStream(input: InputStream): List<Chapter> {
+        val buffered = input.buffered()
+        buffered.mark(65540)
+        val prefix = ByteArray(65536)
+        var count = 0
+        while (count < prefix.size) {
+            val n = buffered.read(prefix, count, prefix.size - count)
+            if (n < 0) break
+            count += n
+        }
+        buffered.reset()
+        val charset = when {
+            count >= 2 && prefix[0] == 0xFF.toByte() && prefix[1] == 0xFE.toByte() -> Charsets.UTF_16LE
+            count >= 2 && prefix[0] == 0xFE.toByte() && prefix[1] == 0xFF.toByte() -> Charsets.UTF_16BE
+            else -> {
+                val decoder = Charsets.UTF_8.newDecoder()
+                val result = decoder.decode(ByteBuffer.wrap(prefix, 0, count), CharBuffer.allocate(count), false)
+                if (result.isError) Charset.forName("GB18030") else Charsets.UTF_8
+            }
+        }
+        val limit = (Runtime.getRuntime().maxMemory() / 24).coerceAtMost(12_000_000L)
+        val text = StringBuilder()
+        buffered.reader(charset).use { reader ->
+            val chars = CharArray(8192)
+            while (true) {
+                val n = reader.read(chars)
+                if (n < 0) break
+                require(text.length.toLong() + n <= limit) { "书籍正文过大，请分卷后阅读" }
+                text.append(chars, 0, n)
+            }
+        }
+        return parseTxtText(text.toString().removePrefix("\uFEFF"))
+    }
+    private fun parseTxtText(raw: String): List<Chapter> {
+        val text = raw.replace("\r\n","\n").replace('\r','\n')
         val chapters = mutableListOf<Chapter>()
         var title = "正文"; val sb = StringBuilder()
         fun flush() { val t = sb.toString().trim(); if (t.isNotEmpty() || chapters.isEmpty()) chapters += Chapter(title, t); sb.clear() }
@@ -100,7 +171,7 @@ object BookParser {
                 return zip.getInputStream(e).use { decodeText(it.readBytesCapped(cap) ?: return null) }
             }
             val container = entryText("META-INF/container.xml", 2 * 1024 * 1024) ?: ""
-            val opfPath = attr(Regex("""<rootfile[^>]*>""").find(container)?.value ?: "", "full-path")
+            val opfPath = attr(Regex("""<rootfile\b[^>]*>""").find(container)?.value ?: "", "full-path")
                 ?: zip.entries().asSequence().firstOrNull { it.name.endsWith(".opf", true) }?.name
                 ?: return@use EpubMeta(null, null, null, "jpg")
             val opf = entryText(opfPath, 4 * 1024 * 1024) ?: return@use EpubMeta(null, null, null, "jpg")
@@ -177,11 +248,16 @@ object BookParser {
 
     fun parseEpub(bytes: ByteArray): Pair<EpubMeta, List<Chapter>> {
         val files = unzip(bytes)
-        val container = files["META-INF/container.xml"]?.let { decodeText(it) } ?: ""
-        val opfPath = attr(Regex("""<rootfile[^>]*>""").find(container)?.value ?: "", "full-path")
-            ?: files.keys.firstOrNull { it.endsWith(".opf", true) }
+        return parseEpubEntries(files.keys, { files[it] }, true)
+    }
+    private fun parseEpubEntries(
+        names: Set<String>, read: (String) -> ByteArray?, includeCover: Boolean
+    ): Pair<EpubMeta, List<Chapter>> {
+        val container = read("META-INF/container.xml")?.let { decodeText(it) } ?: ""
+        val opfPath = attr(Regex("""<rootfile\b[^>]*>""").find(container)?.value ?: "", "full-path")
+            ?: names.firstOrNull { it.endsWith(".opf", true) }
             ?: error("EPUB 缺少 OPF")
-        val opf = decodeText(files[opfPath] ?: error("OPF 不存在"))
+        val opf = decodeText(read(opfPath) ?: error("OPF 不存在"))
         val opfDir = opfPath.substringBeforeLast('/', "")
         val title = tagText(opf, "title"); val author = tagText(opf, "creator")
         // manifest: id -> (href, media-type, properties)
@@ -200,12 +276,12 @@ object BookParser {
         if (coverId == null) coverId = manifest.entries.firstOrNull {
             it.value.second.startsWith("image/") && (it.key.contains("cover",true) || it.value.first.contains("cover",true)) }?.key
         val coverPath = coverId?.let { manifest[it]?.first }
-        val coverBytes = coverPath?.let { files[it] }
+        val coverBytes = if (includeCover) coverPath?.let { read(it) } else null
         val coverExt = coverPath?.substringAfterLast('.', "jpg")?.lowercase()?.takeIf { it in listOf("jpg","jpeg","png","webp","gif") } ?: "jpg"
         // toc 标题：nav.xhtml / toc.ncx 中 href -> 文本
         val tocTitles = mutableMapOf<String,String>()
         manifest.values.filter { it.first.endsWith(".ncx",true) || it.third.contains("nav") }.forEach { (path,_,_) ->
-            val xml = files[path]?.let { decodeText(it) } ?: return@forEach
+            val xml = read(path)?.let { decodeText(it) } ?: return@forEach
             val dir = path.substringBeforeLast('/', "")
             Regex("""<a\s[^>]*href\s*=\s*["']([^"']+)["'][^>]*>(.*?)</a>""", RegexOption.DOT_MATCHES_ALL)
                 .findAll(xml).forEach { m -> tocTitles[resolvePath(dir, m.groupValues[1])] = stripHtml(m.groupValues[2]).trim() }
@@ -220,6 +296,8 @@ object BookParser {
         val spine = Regex("""<itemref\s[^>]*>""").findAll(opf)
             .mapNotNull { attr(it.value, "idref") }.toList()
         val chapters = mutableListOf<Chapter>()
+        var totalChars = 0L
+        val charLimit = (Runtime.getRuntime().maxMemory() / 24).coerceAtMost(12_000_000L)
         // 非正文章节：封面/扉页/版权/目录/导航等，跳过，避免把 titlepage.xhtml 之类当正文
         val nonContent = Regex("(?i)(^|[/_-])(titlepage|title-page|cover|copyright|toc|nav|contents|frontmatter|halftitle)([/_.-]|$)")
         for (idref in spine) {
@@ -228,12 +306,14 @@ object BookParser {
             if (item.third.contains("nav")) continue
             val base = item.first.substringAfterLast('/')
             if (nonContent.containsMatchIn(base) || nonContent.containsMatchIn(idref)) continue
-            val html = files[item.first]?.let { decodeText(it) } ?: continue
+            val html = read(item.first)?.let { decodeText(it) } ?: continue
             // 去掉纯文件名行（如 titlepage.xhtml）与图片占位残留
             val text = htmlToText(html).lines()
                 .filterNot { it.trim().matches(Regex("(?i)[\\w.-]+\\.(xhtml|html|htm)")) }
                 .joinToString("\n").trim()
             if (text.isBlank() || text.length < 20) continue
+            totalChars += text.length
+            require(totalChars <= charLimit) { "书籍正文过大，请分卷后阅读" }
             val heading = Regex("""<h[1-3][^>]*>(.*?)</h[1-3]>""", RegexOption.DOT_MATCHES_ALL)
                 .find(html)?.groupValues?.get(1)?.let { stripHtml(it).trim() }
             chapters += Chapter(tocTitles[item.first]?.takeIf { it.isNotEmpty() }

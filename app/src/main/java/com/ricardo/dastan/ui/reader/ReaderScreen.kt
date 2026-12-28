@@ -83,6 +83,9 @@ import com.ricardo.dastan.ui.profile.formatDuration
 import com.ricardo.dastan.ui.components.SideChapterDrawer
 import com.ricardo.dastan.ui.components.FrostedGlass
 import com.ricardo.dastan.ui.components.frostedGlass
+import com.ricardo.dastan.ui.components.AppleDialog
+import com.ricardo.dastan.ui.components.AppleSlider
+import com.ricardo.dastan.ui.components.AppleSwitch
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
@@ -502,7 +505,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         }
     }
     editingExcerpt?.let { excerpt ->
-        AlertDialog(
+        AppleDialog(
             onDismissRequest = { editingExcerpt = null },
             title = { Text("阅读笔记", fontFamily = FontFamily.Serif) },
             text = {
@@ -527,7 +530,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         val totalChars = remember(chs) { chs.sumOf { it.text.length } }
         val mineBm = bookmarks.filter { it.bookId == book.id }.sortedByDescending { it.createdAt }
         val mineEx = excerpts.filter { it.bookId == book.id }.sortedByDescending { it.createdAt }
-        AlertDialog(onDismissRequest = { showDetail = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("详情") }, text = {
+        AppleDialog(onDismissRequest = { showDetail = false }, title = { Text("详情") }, text = {
             LazyColumn(Modifier.heightIn(max = 560.dp)) {
                 item {
                     Text("《${book.title}》· ${book.author} · ${book.format}", fontWeight = FontWeight.SemiBold)
@@ -587,7 +590,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     minOf(c.text.length, idx + searchQuery.length + 30)).replace("\n", " ")
             }.take(30)
         }
-        AlertDialog(onDismissRequest = { showMore = false }, containerColor = FrostedGlass.dialogContainer, titleContentColor = FrostedGlass.onGlass, textContentColor = FrostedGlass.onGlass, title = { Text("阅读设置") }, text = {
+        AppleDialog(onDismissRequest = { showMore = false }, title = { Text("阅读设置") }, text = {
             Column(Modifier.heightIn(max = 600.dp).verticalScroll(rememberScrollState())) {
                 // 原先常驻在底栏的翻章/详情/读完入口收进“更多”，不删除功能。
                 Text("阅读操作", fontWeight = FontWeight.SemiBold)
@@ -624,14 +627,14 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                         label = { Text("宋体") })
                 }
                 Text("字号 ${settings.fontSizeSp.toInt()} sp")
-                Slider(settings.fontSizeSp, { onSettings(settings.copy(fontSizeSp = it)) }, valueRange = 14f..26f)
+                AppleSlider(settings.fontSizeSp, { onSettings(settings.copy(fontSizeSp = it)) }, valueRange = 14f..26f)
                 Text("行距 ${"%.1f".format(settings.lineHeight)} 倍")
-                Slider(settings.lineHeight, { onSettings(settings.copy(lineHeight = it)) }, valueRange = 1.3f..2.2f)
+                AppleSlider(settings.lineHeight, { onSettings(settings.copy(lineHeight = it)) }, valueRange = 1.3f..2.2f)
                 Text("段距 ${settings.paragraphSpacing.toInt()} 行")
-                Slider(settings.paragraphSpacing, { onSettings(settings.copy(paragraphSpacing = it)) },
+                AppleSlider(settings.paragraphSpacing, { onSettings(settings.copy(paragraphSpacing = it)) },
                     valueRange = 0f..3f, steps = 2)
                 Text("页边距 ${settings.horizontalMarginDp.toInt()} dp")
-                Slider(settings.horizontalMarginDp, { onSettings(settings.copy(horizontalMarginDp = it)) },
+                AppleSlider(settings.horizontalMarginDp, { onSettings(settings.copy(horizontalMarginDp = it)) },
                     valueRange = 12f..48f)
                 Text("翻页模式", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -640,7 +643,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                     }
                 }
                 Text("定位 ${(locate * 100).toInt()}%")
-                Slider(locate, { locate = it }, valueRange = 0f..1f,
+                AppleSlider(locate, { locate = it }, valueRange = 0f..1f,
                     onValueChangeFinished = {
                         val total = chapters?.size ?: 1
                         save(); chapterIndex = (locate * total).toInt().coerceIn(0, total - 1)
@@ -664,7 +667,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 MoreToggle("全屏点击下一页", settings.fullscreenNext) { onSettings(settings.copy(fullscreenNext = it)) }
                 MoreToggle("背景跟随滚动", settings.bgFollow) { onSettings(settings.copy(bgFollow = it)) }
                 Text("背景图遮罩 ${"%.2f".format(settings.bgMask)}")
-                Slider(settings.bgMask, { onSettings(settings.copy(bgMask = it)) }, valueRange = 0f..0.9f)
+                AppleSlider(settings.bgMask, { onSettings(settings.copy(bgMask = it)) }, valueRange = 0f..0.9f)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { pickBg.launch(arrayOf("image/*")) }) { Text("选背景图") }
                     if (settings.bgImagePath.isNotBlank())
@@ -768,7 +771,7 @@ private fun MoreToggle(title: String, checked: Boolean, onChange: (Boolean) -> U
     Row(Modifier.fillMaxWidth().padding(vertical = 4.dp),
         verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
         Text(title, Modifier.weight(1f))
-        Switch(checked, onChange)
+        AppleSwitch(checked, onChange)
     }
 }
 private fun batteryPercent(context: Context): Int {

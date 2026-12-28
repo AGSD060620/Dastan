@@ -105,6 +105,7 @@ fun ShelfScreen(book: Book, onOpen: (Book) -> Unit) {
             // 悬浮 3D 书 + 封面色光晕 + 地面倒影光
             Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
                 Canvas(Modifier.fillMaxSize()) {
+                    if (size.width <= 0f || size.height <= 0f) return@Canvas
                     val c = Offset(size.width / 2f, size.height * 0.52f)
                     val r = minOf(size.width, size.height) * 0.62f
                     drawCircle(Brush.radialGradient(

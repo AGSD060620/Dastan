@@ -2,6 +2,7 @@ package com.ricardo.dastan.data
 import org.junit.Assert.*
 import org.junit.Test
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 
@@ -75,5 +76,36 @@ class EpubParserTest {
     @Test fun htmlToTextBasics() {
         val t = BookParser.htmlToText("<p>甲</p><p>乙<br/>丙</p><script>var x=1;</script>")
         assertTrue(t.contains("甲")); assertTrue(t.contains("丙")); assertFalse(t.contains("var x"))
+    }
+    @Test fun bundledBookHasMetadataAndReadableChapters() {
+        // 从工作目录逐级向上找 assets，兼容 CI 仓库根 / app/ / 其他工作目录
+        var dir: File? = File(System.getProperty("user.dir")).absoluteFile
+        var asset: File? = null
+        while (dir != null && asset == null) {
+            asset = listOf(
+                File(dir, "app/src/main/assets/cijian.epub.b64"),
+                File(dir, "src/main/assets/cijian.epub.b64"),
+            ).firstOrNull { it.exists() }
+            dir = dir.parentFile
+        }
+        assertNotNull("cijian.epub.b64 not found from ${System.getProperty("user.dir")}", asset)
+        val bytes = java.util.Base64.getMimeDecoder().decode(asset!!.readText().trim())
+        val file = File.createTempFile("cijian", ".epub").apply { writeBytes(bytes) }
+        assertTrue(BookParser.isEpubFile(file))
+        val (meta, chapters) = BookParser.parseEpub(bytes)
+        assertEquals("此间的少年", meta.title)
+        assertEquals("江南", meta.author)
+        assertTrue((meta.coverBytes?.size ?: 0) > 0)
+        assertTrue(chapters.isNotEmpty())
+        assertTrue(chapters.any { it.text.length > 100 })
+    }
+    @Test fun invalidFileIsRejectedAtImport() {
+        val file = File.createTempFile("invalid-book", ".epub")
+        try {
+            file.writeBytes(epub(mapOf("mimetype" to "application/epub+zip".toByteArray())))
+            assertFalse(BookParser.isEpubFile(file))
+        } finally {
+            file.delete()
+        }
     }
 }

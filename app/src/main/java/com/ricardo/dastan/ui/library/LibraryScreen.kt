@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import com.ricardo.dastan.data.Book
 import com.ricardo.dastan.data.ReaderSettings
 import com.ricardo.dastan.ui.components.AmbientBackdrop
+import com.ricardo.dastan.ui.components.AppleDialog
 import com.ricardo.dastan.ui.shelf.BookCoverVisual
 import com.ricardo.dastan.ui.shelf.rememberBookCoverVisual
 import java.io.File
@@ -57,6 +58,7 @@ import kotlinx.coroutines.launch
 @Composable
 fun LibraryScreen(
     books: List<Book>,
+    importing: Boolean,
     settings: ReaderSettings,
     onImport: () -> Unit,
     onOpen: (Book) -> Unit,
@@ -98,8 +100,9 @@ fun LibraryScreen(
                 Text("把读过与未读，轻轻收藏", color = muted, fontSize = 11.sp,
                     lineHeight = 17.sp, letterSpacing = 0.5.sp)
             }
-            IconButton(onClick = onImport) {
-                Icon(Icons.Outlined.Add, "导入 TXT / EPUB", tint = ink, modifier = Modifier.size(24.dp))
+            IconButton(onClick = onImport, enabled = !importing) {
+                if (importing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                else Icon(Icons.Outlined.Add, "导入 TXT / EPUB", tint = ink, modifier = Modifier.size(24.dp))
             }
             IconButton(onClick = { onSettings(settings.copy(libraryGridMode = !gridMode)) }) {
                 Icon(if (gridMode) Icons.Outlined.ViewCarousel else Icons.Outlined.GridView,
@@ -242,7 +245,7 @@ fun LibraryScreen(
     }
     }
     toDelete?.let { book ->
-        AlertDialog(
+        AppleDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("删除《${book.title}》？") },
             text = { Text("书籍文件和阅读进度会一起删除。") },
