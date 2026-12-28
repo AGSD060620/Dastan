@@ -78,7 +78,12 @@ class EpubParserTest {
         assertTrue(t.contains("甲")); assertTrue(t.contains("丙")); assertFalse(t.contains("var x"))
     }
     @Test fun bundledBookHasMetadataAndReadableChapters() {
-        val bytes = java.util.Base64.getDecoder().decode(File("src/main/assets/cijian.epub.b64").readText().trim())
+        // CI 工作目录是仓库根，本地可能是 app/，两种都兼容
+        val asset = listOf(
+            File("app/src/main/assets/cijian.epub.b64"),
+            File("src/main/assets/cijian.epub.b64"),
+        ).first { it.exists() }
+        val bytes = java.util.Base64.getDecoder().decode(asset.readText().trim())
         val file = File.createTempFile("cijian", ".epub").apply { writeBytes(bytes) }
         assertTrue(BookParser.isEpubFile(file))
         val (meta, chapters) = BookParser.parseEpub(bytes)
