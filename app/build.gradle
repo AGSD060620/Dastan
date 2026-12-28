@@ -16,7 +16,19 @@ if (!ksPath && ksB64) {
     ksPath = ksDecoded.absolutePath
 }
 def ksPass = System.getenv('DASTAN_KEYSTORE_PASSWORD') ?: ksProps.getProperty('storePassword')
-def ksAlias = System.getenv('DASTAN_KEY_ALIAS') ?: ksProps.getProperty('keyAlias') ?: 'dastan'
+def ksAlias = System.getenv('DASTAN_KEY_ALIAS') ?: ksProps.getProperty('keyAlias')
+// 未注入别名时从 keystore 里读第一个别名，避免写死 'dastan' 与实际别名不一致导致签名失败
+if (!ksAlias && ksPath && ksPass) {
+    try {
+        def ks = java.security.KeyStore.getInstance('PKCS12')
+        new File(ksPath).withInputStream { ks.load(it, ksPass.toCharArray()) }
+        def aliases = ks.aliases()
+        if (aliases.hasMoreElements()) ksAlias = aliases.nextElement()
+    } catch (Exception e) {
+        println "WARNING: cannot read keystore alias: ${e.message}"
+    }
+}
+ksAlias = ksAlias ?: 'dastan'
 def ksKeyPass = System.getenv('DASTAN_KEY_PASSWORD') ?: ksProps.getProperty('keyPassword') ?: ksPass
 
 android {
@@ -26,8 +38,8 @@ android {
         applicationId = "com.ricardo.dastan"
         minSdk = 24
         targetSdk = 36
-    versionCode 20
-    versionName "1.0.0"
+    versionCode 21
+    versionName "1.0.1"
     }
     buildFeatures { compose = true }
     testOptions {

@@ -704,6 +704,7 @@ private fun SettingsPage(
     onSettings: (ReaderSettings) -> Unit,
     onBack: () -> Unit,
 ) {
+    var showSliders by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize()) {
         ProfileTopBar("设置", onBack)
         Column(
@@ -745,6 +746,12 @@ private fun SettingsPage(
             SectionLabel("阅读设置")
             AppleGroup {
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+            Row(Modifier.fillMaxWidth().clickable { showSliders = !showSliders }.padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                Text("滑条设置（字号·行距）", fontSize = 15.sp)
+                Text(if (showSliders) "收起 ‹" else "展开 ›", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            }
+            if (showSliders) {
             Text(
                 "字号 ${settings.fontSizeSp.toInt()} sp",
                 color = MaterialTheme.colorScheme.onBackground,
@@ -766,6 +773,7 @@ private fun SettingsPage(
                 onValueChange = { onSettings(settings.copy(lineHeight = it)) },
                 valueRange = 1.3f..2.2f,
             )
+            }
             Text(
                 "阅读主题",
                 color = MaterialTheme.colorScheme.onBackground,

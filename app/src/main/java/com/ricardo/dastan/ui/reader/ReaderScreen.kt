@@ -594,6 +594,7 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
         }, confirmButton = { TextButton(onClick = { showDetail = false }) { Text("关闭") } })
     }
     run {
+        var showSliderSettings by remember { mutableStateOf(false) }
         var searchQuery by remember { mutableStateOf("") }
         var locate by remember { mutableFloatStateOf(currentProgress()) }
         LaunchedEffect(showMore) { if (showMore) locate = currentProgress() }
@@ -609,17 +610,41 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
             enter = fadeIn(tween(180)) + slideInHorizontally(tween(280)) { it },
             exit = fadeOut(tween(160)) + slideOutHorizontally(tween(240)) { it }) {
           Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable { showMore = false })
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)).clickable { showMore = false; showSliderSettings = false })
             Column(Modifier.align(Alignment.CenterEnd).fillMaxHeight().fillMaxWidth(0.88f).widthIn(max = 360.dp)
                 .frostedGlass(RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp), elevation = 16.dp)
                 .statusBarsPadding().navigationBarsPadding()
                 .padding(start = 20.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)) {
               Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("阅读设置", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Serif)
-                IconButton(onClick = { showMore = false }) { Icon(Icons.Outlined.Close, contentDescription = "关闭阅读设置") }
+                if (showSliderSettings) TextButton(onClick = { showSliderSettings = false }) { Text("‹ 返回") }
+                Text(if (showSliderSettings) "滑条设置" else "阅读设置", Modifier.weight(1f), fontSize = 20.sp, fontWeight = FontWeight.SemiBold, fontFamily = FontFamily.Serif)
+                IconButton(onClick = { showMore = false; showSliderSettings = false }) { Icon(Icons.Outlined.Close, contentDescription = "关闭阅读设置") }
               }
               Spacer(Modifier.height(8.dp))
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
+              if (showSliderSettings) {
+                // 滑条单独成页，避免在设置列表滚动时误调（依布拉音 2026-12-28）
+                Text("排版", fontWeight = FontWeight.SemiBold)
+                OutlinedButton(onClick = { showSliderSettings = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text("滑条设置（字号·行距·段距·页边距·定位·遮罩）›")
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("定位 ${(locate * 100).toInt()}%", fontWeight = FontWeight.SemiBold)
+                AppleSlider(locate, { locate = it }, valueRange = 0f..1f,
+                    onValueChangeFinished = {
+                        val total = chapters?.size ?: 1
+                        save(); chapterIndex = (locate * total).toInt().coerceIn(0, total - 1)
+                        pendingScroll = 0; showMore = false; showSliderSettings = false
+                    })
+                Spacer(Modifier.height(10.dp))
+                Text("背景图遮罩 ${"%.2f".format(settings.bgMask)}", fontWeight = FontWeight.SemiBold)
+                AppleSlider(settings.bgMask, { onSettings(settings.copy(bgMask = it)) }, valueRange = 0f..0.9f)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { pickBg.launch(arrayOf("image/*")) }) { Text("选背景图") }
+                    if (settings.bgImagePath.isNotBlank())
+                        OutlinedButton(onClick = { onSettings(settings.copy(bgImagePath = "")) }) { Text("清除背景") }
+                }
+              } else {
                 // 原先常驻在底栏的翻章/详情/读完入口收进“更多”，不删除功能。
                 Text("阅读操作", fontWeight = FontWeight.SemiBold)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -683,13 +708,6 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                         FilterChip(settings.pageMode == m, { onSettings(settings.copy(pageMode = m)) }, label = { Text(m) })
                     }
                 }
-                Text("定位 ${(locate * 100).toInt()}%")
-                AppleSlider(locate, { locate = it }, valueRange = 0f..1f,
-                    onValueChangeFinished = {
-                        val total = chapters?.size ?: 1
-                        save(); chapterIndex = (locate * total).toInt().coerceIn(0, total - 1)
-                        pendingScroll = 0; showMore = false
-                    })
                 Text("全文搜索", fontWeight = FontWeight.SemiBold)
                 OutlinedTextField(searchQuery, { searchQuery = it }, Modifier.fillMaxWidth(),
                     placeholder = { Text("输入关键词") }, singleLine = true)
@@ -707,16 +725,10 @@ fun ReaderScreen(book: Book, settings: ReaderSettings, bookmarks: List<Bookmark>
                 MoreToggle("下拉书签", settings.pullBookmark) { onSettings(settings.copy(pullBookmark = it)) }
                 MoreToggle("全屏下一页", settings.fullscreenNext) { onSettings(settings.copy(fullscreenNext = it)) }
                 MoreToggle("背景跟随", settings.bgFollow) { onSettings(settings.copy(bgFollow = it)) }
-                Text("背景图遮罩 ${"%.2f".format(settings.bgMask)}")
-                AppleSlider(settings.bgMask, { onSettings(settings.copy(bgMask = it)) }, valueRange = 0f..0.9f)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { pickBg.launch(arrayOf("image/*")) }) { Text("选背景图") }
-                    if (settings.bgImagePath.isNotBlank())
-                        OutlinedButton(onClick = { onSettings(settings.copy(bgImagePath = "")) }) { Text("清除背景") }
-                }
                 MoreToggle("状态栏", settings.showStatusBar) { onSettings(settings.copy(showStatusBar = it)) }
                 MoreToggle("导航栏", settings.showNavBar) { onSettings(settings.copy(showNavBar = it)) }
                 MoreToggle("锁定竖屏", settings.lockPortrait) { onSettings(settings.copy(lockPortrait = it)) }
+              }
             }
             }
             }
